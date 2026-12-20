@@ -10,15 +10,17 @@ _Last updated: 2026-12-20_
 | 0.0 Workspace setup | 2026-12-20 | git repo (`main`), `.gitignore`, `.venv`, pinned deps, pytest config with markers, `.env.example`, docs. Commit `d6f2fa5` |
 | 0.1 First LLM API call | 2026-12-20 | `phase0/config.py`, `phase0/llm_call.py` (Interactions API, streaming and non-streaming, timeout and retries). Notes: [docs/learning/0.1-llm-apis.md](learning/0.1-llm-apis.md) |
 
+| 0.2 Embeddings and cosine similarity | 2026-12-21 | `phase0/similarity.py` (cosine by hand and with NumPy, matrix, Jaccard), `phase0/embeddings.py` (task prefixes, hash cache, count check), experiment results. Notes: [docs/learning/0.2-embeddings.md](learning/0.2-embeddings.md) |
+
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**0.2: Embeddings and cosine similarity.** Waiting for approval to start.
+**0.3: Tiny RAG pipeline built by hand.** Waiting for approval to start.
 
 ## Pending
 
-- Phase 0: 0.2 embeddings + cosine similarity → 0.3 manual RAG → 0.4 limitations
+- Phase 0: 0.3 manual RAG → 0.4 limitations
 - Phase 1: FastAPI foundation, PostgreSQL + pgvector, WhatsApp webhook, connect RAG
 - Phase 2: LangGraph workflow, escalation, memory
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
@@ -36,6 +38,9 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | 2026-12-20 | `python -m pytest tests/unit/phase0` (before implementation) | Collection error `ModuleNotFoundError` (expected TDD red step) |
 | 2026-12-20 | `python -m pytest -q` | 23 passed, 2 deselected (live) |
 | 2026-12-20 | `python -m pytest -m live -v` | 2 passed (real Gemini calls) |
+| 2026-12-21 | `python -m pytest -q` (new 0.2 tests, before implementation) | 3 collection errors (expected TDD red step) |
+| 2026-12-21 | `python -m pytest -q` | 64 passed, 3 deselected |
+| 2026-12-21 | `pytest tests/live/test_gemini_embeddings_live.py -m live` | 1 passed (real embeddings: separate, 768-d, normalized) |
 
 ## Known issues
 
@@ -43,6 +48,8 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 - Gemini free-tier quota is tight. Mitigations are recorded in the PROJECT_BRIEF addendum.
 - Free-tier limits (AI Studio, 2026-12-21): Flash-Lite 15 RPM / 250K TPM / **500 RPD**; Embedding 2: 100 RPM / 30K TPM / 1K RPD. Phase 4 must budget chat calls (see docs/learning/0.1 §8).
 - The default system instruction causes needless "I do not have details…" disclaimers. To revisit when prompts are designed for RAG (0.3).
+- Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. To be measured in Phase 3.
+- The docs don't say whether one multi-text embedding call counts as 1 request or N. To check in the AI Studio dashboard.
 
 ## Important decisions
 
@@ -58,3 +65,5 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | No temperature parameter | Gemini 3.5+ ignores it silently; we don't rely on determinism |
 | `thinking_level="low"`, `store=False` | Keep hidden billed tokens low; don't retain conversations at the provider |
 | `.gitattributes` with LF line endings | Prevents CRLF breaking shell scripts in Linux containers |
+| `gemini-embedding-2` at 768 dimensions | About 0.2 MTEB points below 1536; a quarter of 3072's storage; within pgvector's index dimension limit |
+| Embedding cache keyed by hash(model, dims, text) | 1K requests/day quota; keeps incompatible vector spaces from mixing |

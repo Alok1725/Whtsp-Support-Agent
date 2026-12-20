@@ -13,7 +13,9 @@ import pytest
 from phase0.config import GeminiSettings
 from phase0.llm_call import LLMResult, build_request, parse_interaction
 
-SETTINGS = GeminiSettings(api_key="unused", chat_model="gemini-test-model")
+SETTINGS = GeminiSettings(
+    api_key="unused", chat_model="gemini-test-model", embedding_model="unused"
+)
 
 
 @pytest.mark.unit

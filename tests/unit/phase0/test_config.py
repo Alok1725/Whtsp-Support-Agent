@@ -7,6 +7,7 @@ from phase0.config import ConfigError, GeminiSettings, load_gemini_settings
 VALID_ENV = {
     "GEMINI_API_KEY": "test-key-not-real-123",
     "GEMINI_CHAT_MODEL": "gemini-test-model",
+    "GEMINI_EMBEDDING_MODEL": "gemini-embedding-test",
 }
 
 
@@ -15,12 +16,16 @@ def test_loads_settings_from_valid_environment() -> None:
     settings = load_gemini_settings(VALID_ENV)
 
     assert settings == GeminiSettings(
-        api_key="test-key-not-real-123", chat_model="gemini-test-model"
+        api_key="test-key-not-real-123",
+        chat_model="gemini-test-model",
+        embedding_model="gemini-embedding-test",
     )
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("missing_name", ["GEMINI_API_KEY", "GEMINI_CHAT_MODEL"])
+@pytest.mark.parametrize(
+    "missing_name", ["GEMINI_API_KEY", "GEMINI_CHAT_MODEL", "GEMINI_EMBEDDING_MODEL"]
+)
 def test_missing_required_variable_raises_config_error(missing_name: str) -> None:
     env = {k: v for k, v in VALID_ENV.items() if k != missing_name}
 

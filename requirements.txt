@@ -4,3 +4,4 @@
 
 python-dotenv==1.2.4   # Loads variables from .env into the process environment
 google-genai==3.12.0   # Official Google Gemini SDK (Interactions API, embeddings)
+numpy==2.5.5           # Vector math: cosine similarity, similarity matrices
