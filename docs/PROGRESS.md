@@ -7,15 +7,18 @@ _Last updated: 2026-12-20_
 | Milestone | Date | Notes |
 |---|---|---|
 | Kickoff: repo inspection, architecture, roadmap | 2026-12-20 | Folder was empty; Python 3.12.7, Git, Docker present |
-| 0.0 Workspace setup | 2026-12-20 | git repo (`main`), `.gitignore`, `.venv`, pinned deps, pytest config with markers, `.env.example`, docs |
+| 0.0 Workspace setup | 2026-12-20 | git repo (`main`), `.gitignore`, `.venv`, pinned deps, pytest config with markers, `.env.example`, docs. Commit `d6f2fa5` |
+| 0.1 First LLM API call | 2026-12-20 | `phase0/config.py`, `phase0/llm_call.py` (Interactions API, streaming and non-streaming, timeout and retries). Notes: [docs/learning/0.1-llm-apis.md](learning/0.1-llm-apis.md) |
+
+Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**0.1: First LLM API call (Gemini).** Waiting for approval to start.
+**0.2: Embeddings and cosine similarity.** Waiting for approval to start.
 
 ## Pending
 
-- Phase 0: 0.1 LLM call → 0.2 embeddings + cosine similarity → 0.3 manual RAG → 0.4 limitations
+- Phase 0: 0.2 embeddings + cosine similarity → 0.3 manual RAG → 0.4 limitations
 - Phase 1: FastAPI foundation, PostgreSQL + pgvector, WhatsApp webhook, connect RAG
 - Phase 2: LangGraph workflow, escalation, memory
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
@@ -30,11 +33,16 @@ _Last updated: 2026-12-20_
 |---|---|---|
 | 2026-12-20 | `python -m pytest -v` | 6 passed, 0 failed |
 | 2026-12-20 | `python -m pytest -m security -q` | 3 passed, 3 deselected |
+| 2026-12-20 | `python -m pytest tests/unit/phase0` (before implementation) | Collection error `ModuleNotFoundError` (expected TDD red step) |
+| 2026-12-20 | `python -m pytest -q` | 23 passed, 2 deselected (live) |
+| 2026-12-20 | `python -m pytest -m live -v` | 2 passed (real Gemini calls) |
 
 ## Known issues
 
 - ngrok not installed yet (needed in Phase 1.3).
 - Gemini free-tier quota is tight. Mitigations are recorded in the PROJECT_BRIEF addendum.
+- Free-tier limits (AI Studio, 2026-12-21): Flash-Lite 15 RPM / 250K TPM / **500 RPD**; Embedding 2: 100 RPM / 30K TPM / 1K RPD. Phase 4 must budget chat calls (see docs/learning/0.1 §8).
+- The default system instruction causes needless "I do not have details…" disclaimers. To revisit when prompts are designed for RAG (0.3).
 
 ## Important decisions
 
@@ -46,3 +54,7 @@ _Last updated: 2026-12-20_
 | Gemini for generation and embeddings | One key, free tier, provides embeddings (Groq lacks an embeddings endpoint, to be re-verified) |
 | Live-API and eval tests skipped by default | Protect quota; keep routine test runs fast and free |
 | Project stays in the OneDrive folder | User confirmed sync is disabled for it |
+| Gemini Interactions API, `gemini-3.5-flash-lite` | Currently documented API; stable low-cost model (verified 2026-12-20) |
+| No temperature parameter | Gemini 3.5+ ignores it silently; we don't rely on determinism |
+| `thinking_level="low"`, `store=False` | Keep hidden billed tokens low; don't retain conversations at the provider |
+| `.gitattributes` with LF line endings | Prevents CRLF breaking shell scripts in Linux containers |
