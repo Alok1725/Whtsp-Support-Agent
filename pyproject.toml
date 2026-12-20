@@ -1,0 +1,23 @@
+[project]
+name = "whatsapp-support-agent"
+version = "0.1.0"
+description = "AI-powered WhatsApp support agent with RAG, hybrid search and human escalation"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+# --strict-markers: an unregistered (e.g. misspelled) marker is an error.
+# -m "not live and not eval": by default, skip tests that call paid/quota-limited
+#   external APIs. Run them explicitly with:  pytest -m live   /   pytest -m eval
+addopts = "-ra --strict-markers -m \"not live and not eval\""
+
+markers = [
+    "unit: fast, isolated tests with no external services",
+    "integration: tests that talk to real local services (e.g. PostgreSQL)",
+    "api: HTTP endpoint tests through the FastAPI test client",
+    "security: tests from the security threat model",
+    "live: calls a real external API (Gemini, Meta); consumes quota; skipped by default",
+    "eval: AI evaluation suite; slow and may consume quota; skipped by default",
+]

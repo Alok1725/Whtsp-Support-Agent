@@ -1,0 +1,5 @@
+# Runtime dependencies: what the application needs to run.
+# Pinned to exact versions for reproducible installs. Upgrade deliberately.
+# Each dependency is added in the milestone that introduces it.
+
+python-dotenv==1.2.4   # Loads variables from .env into the process environment
