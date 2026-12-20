@@ -1,0 +1,31 @@
+# --- Secrets: never commit real credentials ---
+.env
+.env.*
+!.env.example
+
+# --- Python virtual environment (recreate it from requirements files) ---
+.venv/
+venv/
+
+# --- Python bytecode and build artifacts ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# --- Test and tool caches ---
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# --- Local caches for embeddings/LLM responses (regenerated; may contain prompts) ---
+.cache/
+
+# --- Editors and operating system files ---
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
