@@ -23,6 +23,7 @@ class GeminiSettings:
 
     api_key: str = field(repr=False)
     chat_model: str
+    embedding_model: str
 
 
 def _require(env: Mapping[str, str], name: str) -> str:
@@ -44,4 +45,5 @@ def load_gemini_settings(env: Mapping[str, str]) -> GeminiSettings:
     return GeminiSettings(
         api_key=_require(env, "GEMINI_API_KEY"),
         chat_model=_require(env, "GEMINI_CHAT_MODEL"),
+        embedding_model=_require(env, "GEMINI_EMBEDDING_MODEL"),
     )
