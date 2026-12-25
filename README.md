@@ -9,6 +9,8 @@ A WhatsApp support assistant for a college helpdesk. It answers questions from t
 
 - [Project brief](docs/PROJECT_BRIEF.md): full specification and working agreements
 - [Progress tracker](docs/PROGRESS.md): milestones, test log, decisions
+- [Code flow reference](docs/learning/CODE_FLOW.md): how every entry point executes, call by call, plus the debugging map
+- [Study notes](docs/learning/): per-milestone concepts, code flow, results, interview Q&A
 
 ## Setup (Windows / PowerShell)
 
