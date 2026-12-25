@@ -11,16 +11,17 @@ _Last updated: 2026-12-25_
 | 0.1 First LLM API call | 2026-12-20 | `phase0/config.py`, `phase0/llm_call.py` (Interactions API, streaming and non-streaming, timeout and retries). Notes: [docs/learning/0.1-llm-apis.md](learning/0.1-llm-apis.md) |
 | 0.2 Embeddings and cosine similarity | 2026-12-21 | `phase0/similarity.py` (cosine by hand and with NumPy, matrix, Jaccard), `phase0/embeddings.py` (task prefixes, hash cache, count check), experiment results. Notes: [docs/learning/0.2-embeddings.md](learning/0.2-embeddings.md) |
 | Docs: code-flow standard (applied to 0.0–0.2) | 2026-12-25 | [docs/learning/CODE_FLOW.md](learning/CODE_FLOW.md) single reference. "Code flow" sections added to the 0.1 and 0.2 notes. `CLAUDE.md` working agreement. |
+| 0.3 RAG pipeline built by hand | 2026-12-25 | `phase0/documents.py`, `chunking.py`, `retrieval.py`, `rag.py`, `chunking_experiment.py`; 5 fictional documents. Notes: [docs/learning/0.3-manual-rag.md](learning/0.3-manual-rag.md) |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**0.3: Tiny RAG pipeline built by hand.** Waiting for approval to start.
+**0.4: Demonstrate the limitations of RAG.** Waiting for approval to start. It completes Phase 0.
 
 ## Pending
 
-- Phase 0: 0.3 manual RAG → 0.4 limitations
+- Phase 0: 0.4 limitations
 - Phase 1: FastAPI foundation, PostgreSQL + pgvector, WhatsApp webhook, connect RAG
 - Phase 2: LangGraph workflow, escalation, memory
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
@@ -41,6 +42,9 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | 2026-12-21 | `python -m pytest -q` (new 0.2 tests, before implementation) | 3 collection errors (expected TDD red step) |
 | 2026-12-21 | `python -m pytest -q` | 64 passed, 3 deselected |
 | 2026-12-21 | `pytest tests/live/test_gemini_embeddings_live.py -m live` | 1 passed (real embeddings: separate, 768-d, normalized) |
+| 2026-12-25 | `python -m pytest -q` (0.3 tests, before implementation) | 5 collection errors (expected TDD red step) |
+| 2026-12-25 | `python -m pytest -q` | 110 passed, 4 deselected |
+| 2026-12-25 | `pytest tests/live/test_rag_live.py -m live` | 1 passed (real embeddings and chat) |
 
 ## Known issues
 
@@ -50,6 +54,9 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 - The default system instruction causes needless "I do not have details…" disclaimers. To revisit when prompts are designed for RAG (0.3).
 - Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. To be measured in Phase 3.
 - ~~Does a multi-text embedding call count as 1 request or N?~~ **Resolved 2026-12-25: per text** (the dashboard showed 10 after 8 + 2 texts). 1,000 RPD = 1,000 texts a day.
+- Fixed-size chunks can lose their heading: `course_catalogue#1` states a prerequisite without naming the course, and the model cited it. To study in 0.4.
+- Out-of-scope questions still score high (0.643, against 0.720 for a correct chunk), so a similarity threshold is unreliable for abstention.
+- Chat and embedding failures raise unrelated exception types. `except errors.APIError` misses chat errors. Unify in the Phase 1 provider adapter.
 - `llm_call.main` doesn't catch `ValueError` (blank question) or SDK API errors, so they show as a traceback. To fix with input validation and the provider adapter in Phase 1.
 - `embeddings_demo` imports `create_client` from `llm_call` (coupling). Move it to a provider module in Phase 1.
 
@@ -68,4 +75,5 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | `thinking_level="low"`, `store=False` | Keep hidden billed tokens low; don't retain conversations at the provider |
 | `.gitattributes` with LF line endings | Prevents CRLF breaking shell scripts in Linux containers |
 | `gemini-embedding-2` at 768 dimensions | About 0.2 MTEB points below 1536; a quarter of 3072's storage; within pgvector's index dimension limit |
+| Chunks of 80 words with 20 overlap, K = 3 | 8/8 hit@3 on a small labelled set, with half the text of 200/40. To be re-tested in Phase 4. |
 | Embedding cache keyed by hash(model, dims, text) | 1K requests/day quota; keeps incompatible vector spaces from mixing |

@@ -31,6 +31,15 @@ Copy-Item .env.example .env
 If activation fails with "running scripts is disabled", run once:
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 
+## Ask the documents a question
+
+```powershell
+python -m phase0.rag "When do the hostel gates close on Sunday?"
+python -m phase0.chunking_experiment   # compare chunk sizes (no chat calls)
+```
+
+The documents in `data/college_docs/` are fictional.
+
 ## Running tests
 
 ```powershell
