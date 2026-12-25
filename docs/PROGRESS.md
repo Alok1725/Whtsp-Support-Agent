@@ -1,6 +1,6 @@
 # Progress Tracker
 
-_Last updated: 2026-12-20_
+_Last updated: 2026-12-25_
 
 ## Completed milestones
 
@@ -9,8 +9,8 @@ _Last updated: 2026-12-20_
 | Kickoff: repo inspection, architecture, roadmap | 2026-12-20 | Folder was empty; Python 3.12.7, Git, Docker present |
 | 0.0 Workspace setup | 2026-12-20 | git repo (`main`), `.gitignore`, `.venv`, pinned deps, pytest config with markers, `.env.example`, docs. Commit `d6f2fa5` |
 | 0.1 First LLM API call | 2026-12-20 | `phase0/config.py`, `phase0/llm_call.py` (Interactions API, streaming and non-streaming, timeout and retries). Notes: [docs/learning/0.1-llm-apis.md](learning/0.1-llm-apis.md) |
-
 | 0.2 Embeddings and cosine similarity | 2026-12-21 | `phase0/similarity.py` (cosine by hand and with NumPy, matrix, Jaccard), `phase0/embeddings.py` (task prefixes, hash cache, count check), experiment results. Notes: [docs/learning/0.2-embeddings.md](learning/0.2-embeddings.md) |
+| Docs: code-flow standard (applied to 0.0–0.2) | 2026-12-25 | [docs/learning/CODE_FLOW.md](learning/CODE_FLOW.md) single reference. "Code flow" sections added to the 0.1 and 0.2 notes. `CLAUDE.md` working agreement. |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
@@ -49,7 +49,9 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 - Free-tier limits (AI Studio, 2026-12-21): Flash-Lite 15 RPM / 250K TPM / **500 RPD**; Embedding 2: 100 RPM / 30K TPM / 1K RPD. Phase 4 must budget chat calls (see docs/learning/0.1 §8).
 - The default system instruction causes needless "I do not have details…" disclaimers. To revisit when prompts are designed for RAG (0.3).
 - Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. To be measured in Phase 3.
-- The docs don't say whether one multi-text embedding call counts as 1 request or N. To check in the AI Studio dashboard.
+- ~~Does a multi-text embedding call count as 1 request or N?~~ **Resolved 2026-12-25: per text** (the dashboard showed 10 after 8 + 2 texts). 1,000 RPD = 1,000 texts a day.
+- `llm_call.main` doesn't catch `ValueError` (blank question) or SDK API errors, so they show as a traceback. To fix with input validation and the provider adapter in Phase 1.
+- `embeddings_demo` imports `create_client` from `llm_call` (coupling). Move it to a provider module in Phase 1.
 
 ## Important decisions
 
