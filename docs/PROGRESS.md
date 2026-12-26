@@ -1,6 +1,6 @@
 # Progress Tracker
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-26_
 
 ## Completed milestones
 
@@ -12,16 +12,16 @@ _Last updated: 2026-12-25_
 | 0.2 Embeddings and cosine similarity | 2026-12-21 | `phase0/similarity.py` (cosine by hand and with NumPy, matrix, Jaccard), `phase0/embeddings.py` (task prefixes, hash cache, count check), experiment results. Notes: [docs/learning/0.2-embeddings.md](learning/0.2-embeddings.md) |
 | Docs: code-flow standard (applied to 0.0–0.2) | 2026-12-25 | [docs/learning/CODE_FLOW.md](learning/CODE_FLOW.md) single reference. "Code flow" sections added to the 0.1 and 0.2 notes. `CLAUDE.md` working agreement. |
 | 0.3 RAG pipeline built by hand | 2026-12-25 | `phase0/documents.py`, `chunking.py`, `retrieval.py`, `rag.py`, `chunking_experiment.py`; 5 fictional documents. Notes: [docs/learning/0.3-manual-rag.md](learning/0.3-manual-rag.md) |
+| 0.4 Limitations of RAG (**completes Phase 0**) | 2026-12-26 | `phase0/limitations.py`: 8 scenarios and `diagnose()`. Phase 0 recap in the notes: [docs/learning/0.4-rag-limitations.md](learning/0.4-rag-limitations.md). Added GLOSSARY.md and DECISIONS.md. |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**0.4: Demonstrate the limitations of RAG.** Waiting for approval to start. It completes Phase 0.
+**Phase 1, Milestone 1.1: FastAPI foundation.** Phase 0 is complete. Waiting for approval to start Phase 1.
 
 ## Pending
 
-- Phase 0: 0.4 limitations
 - Phase 1: FastAPI foundation, PostgreSQL + pgvector, WhatsApp webhook, connect RAG
 - Phase 2: LangGraph workflow, escalation, memory
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
@@ -45,6 +45,10 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | 2026-12-25 | `python -m pytest -q` (0.3 tests, before implementation) | 5 collection errors (expected TDD red step) |
 | 2026-12-25 | `python -m pytest -q` | 110 passed, 4 deselected |
 | 2026-12-25 | `pytest tests/live/test_rag_live.py -m live` | 1 passed (real embeddings and chat) |
+| 2026-12-26 | `python -m pytest -q` (0.4 tests, before implementation) | 1 collection error (expected TDD red step) |
+| 2026-12-26 | `python -m pytest -q` (first implementation) | 1 failed, 127 passed: the "500" pattern also matched "$3,500"; fixed |
+| 2026-12-26 | `python -m pytest -q` | 128 passed, 4 deselected |
+| 2026-12-26 | `python -m phase0.limitations`, run twice | All 8 diagnoses as expected, both times |
 
 ## Known issues
 
@@ -54,7 +58,8 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 - The default system instruction causes needless "I do not have details…" disclaimers. To revisit when prompts are designed for RAG (0.3).
 - Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. To be measured in Phase 3.
 - ~~Does a multi-text embedding call count as 1 request or N?~~ **Resolved 2026-12-25: per text** (the dashboard showed 10 after 8 + 2 texts). 1,000 RPD = 1,000 texts a day.
-- Fixed-size chunks can lose their heading: `course_catalogue#1` states a prerequisite without naming the course, and the model cited it. To study in 0.4.
+- Fixed-size chunks can lose their heading: `course_catalogue#1` states a prerequisite without naming the course, and the model cited it. Studied in 0.4. Consider splitting at headings in 1.4.
+- Questions whose evidence is spread over documents are abstained on or answered incompletely (evidence ranked 5th and 12th with K = 3). To be re-measured with hybrid search in Phase 3.
 - Out-of-scope questions still score high (0.643, against 0.720 for a correct chunk), so a similarity threshold is unreliable for abstention.
 - Chat and embedding failures raise unrelated exception types. `except errors.APIError` misses chat errors. Unify in the Phase 1 provider adapter.
 - `llm_call.main` doesn't catch `ValueError` (blank question) or SDK API errors, so they show as a traceback. To fix with input validation and the provider adapter in Phase 1.
