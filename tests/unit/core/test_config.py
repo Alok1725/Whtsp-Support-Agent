@@ -1,0 +1,56 @@
+"""Application settings: safe defaults, validation, and no leaking of values.
+
+`_env_file=None` keeps the developer's real `.env` out of the tests.
+"""
+
+import pytest
+from pydantic import ValidationError
+
+from app.core.config import Settings
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("APP_NAME", "APP_ENV", "LOG_LEVEL"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.mark.security
+def test_defaults_are_the_safe_ones() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.app_env == "production"
+    assert settings.log_level == "INFO"
+
+
+def test_environment_variables_override_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("LOG_LEVEL", "debug")
+    settings = Settings(_env_file=None)
+    assert settings.app_env == "development"
+    assert settings.log_level == "DEBUG"
+
+
+def test_invalid_environment_name_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "prod")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_env_file_is_read_and_unrelated_keys_are_ignored(tmp_path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("GEMINI_API_KEY=not-a-real-key\nAPP_ENV=development\n", encoding="utf-8")
+    settings = Settings(_env_file=env_file)
+    assert settings.app_env == "development"
+    assert not hasattr(settings, "gemini_api_key")
+
+
+@pytest.mark.security
+def test_validation_error_does_not_echo_the_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A secret pasted into the wrong variable must not end up in the crash output.
+    monkeypatch.setenv("LOG_LEVEL", "pasted-secret-123")
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None)
+    assert "pasted-secret-123" not in str(error.value).lower()
+    assert "log_level" in str(error.value)

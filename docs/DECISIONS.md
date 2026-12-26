@@ -21,3 +21,9 @@ Each record gives the context, the decision and its consequences. Smaller choice
 - **Context:** Without evidence the model invented fees. Similarity scores can't separate answerable from unanswerable questions reliably (0.643 against 0.720).
 - **Decision:** A strict prompt with one fixed "not found" sentence that code can detect.
 - **Consequences:** Some false abstentions, as shown in 0.4. Phase 2 sends them to a human. Phase 4 measures both error types.
+
+## ADR-005: Web foundation: app factory, typed settings, own request logging (2026-12-26)
+- **Context:** Phase 1 needs a server that tests can build repeatedly, and Meta's webhook verification puts a secret in the query string, which Uvicorn's access log records.
+- **Decision:** `create_app(settings)` run with `--factory`; `pydantic-settings` with `APP_ENV` defaulting to production; JSON logs from the standard library; one pure ASGI middleware for request IDs, access logging and errors; Uvicorn's access log off.
+- **Alternatives:** a global app object; `os.environ` by hand; `structlog`; `@app.middleware("http")` with an exception handler.
+- **Consequences:** client IPs are not logged; exception messages are visible only in development.

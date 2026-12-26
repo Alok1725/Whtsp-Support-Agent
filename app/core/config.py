@@ -1,0 +1,34 @@
+"""Application settings, read from environment variables and `.env`.
+
+Priority, highest first: constructor arguments, environment variables, the
+`.env` file, the defaults below. Only settings the app actually uses are
+declared; other keys in `.env` (such as GEMINI_API_KEY) are ignored for now.
+"""
+
+from typing import Literal
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Validated configuration. An invalid value stops the app at startup."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        # Never repeat a rejected value in the error: it could be a secret
+        # pasted into the wrong variable.
+        hide_input_in_errors=True,
+    )
+
+    app_name: str = "WhatsApp Support Agent"
+    # Secure by default: forgetting to set APP_ENV must not expose dev features.
+    app_env: Literal["development", "test", "production"] = "production"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _upper_case_level(cls, value: object) -> object:
+        return value.upper() if isinstance(value, str) else value

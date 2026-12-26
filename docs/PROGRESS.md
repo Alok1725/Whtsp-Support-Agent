@@ -13,16 +13,17 @@ _Last updated: 2026-12-26_
 | Docs: code-flow standard (applied to 0.0–0.2) | 2026-12-25 | [docs/learning/CODE_FLOW.md](learning/CODE_FLOW.md) single reference. "Code flow" sections added to the 0.1 and 0.2 notes. `CLAUDE.md` working agreement. |
 | 0.3 RAG pipeline built by hand | 2026-12-25 | `phase0/documents.py`, `chunking.py`, `retrieval.py`, `rag.py`, `chunking_experiment.py`; 5 fictional documents. Notes: [docs/learning/0.3-manual-rag.md](learning/0.3-manual-rag.md) |
 | 0.4 Limitations of RAG (**completes Phase 0**) | 2026-12-26 | `phase0/limitations.py`: 8 scenarios and `diagnose()`. Phase 0 recap in the notes: [docs/learning/0.4-rag-limitations.md](learning/0.4-rag-limitations.md). Added GLOSSARY.md and DECISIONS.md. |
+| 1.1 FastAPI foundation | 2026-12-26 | `app/`: app factory, `Settings`, JSON logging, request-context middleware, `GET /health`. Notes: [docs/learning/1.1-fastapi-foundation.md](learning/1.1-fastapi-foundation.md) |
 
-Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
+Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed when it is completed. **Pushing is on hold from 1.1** until repository visibility is decided.
 
 ## Current milestone
 
-**Phase 1, Milestone 1.1: FastAPI foundation.** Phase 0 is complete. Waiting for approval to start Phase 1.
+**Phase 1, Milestone 1.2: PostgreSQL + pgvector foundation.** 1.1 is complete. Waiting for approval to start 1.2.
 
 ## Pending
 
-- Phase 1: FastAPI foundation, PostgreSQL + pgvector, WhatsApp webhook, connect RAG
+- Phase 1: PostgreSQL + pgvector, WhatsApp webhook, connect RAG
 - Phase 2: LangGraph workflow, escalation, memory
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
 - Phase 4: Evaluation framework
@@ -49,6 +50,9 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | 2026-12-26 | `python -m pytest -q` (first implementation) | 1 failed, 127 passed: the "500" pattern also matched "$3,500"; fixed |
 | 2026-12-26 | `python -m pytest -q` | 128 passed, 4 deselected |
 | 2026-12-26 | `python -m phase0.limitations`, run twice | All 8 diagnoses as expected, both times |
+| 2026-12-26 | `pytest -q tests/api tests/unit/core` (1.1, before implementation) | `ModuleNotFoundError: app` (expected TDD red step) |
+| 2026-12-26 | `python -m pytest -q` | 154 passed, 4 deselected |
+| 2026-12-26 | Real server (`uvicorn --factory --reload`), manual requests | `/health` 200, `/docs` 200, unknown path 404; fake query token absent from output |
 
 ## Known issues
 
@@ -61,9 +65,9 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 - Fixed-size chunks can lose their heading: `course_catalogue#1` states a prerequisite without naming the course, and the model cited it. Studied in 0.4. Consider splitting at headings in 1.4.
 - Questions whose evidence is spread over documents are abstained on or answered incompletely (evidence ranked 5th and 12th with K = 3). To be re-measured with hybrid search in Phase 3.
 - Out-of-scope questions still score high (0.643, against 0.720 for a correct chunk), so a similarity threshold is unreliable for abstention.
-- Chat and embedding failures raise unrelated exception types. `except errors.APIError` misses chat errors. Unify in the Phase 1 provider adapter.
-- `llm_call.main` doesn't catch `ValueError` (blank question) or SDK API errors, so they show as a traceback. To fix with input validation and the provider adapter in Phase 1.
-- `embeddings_demo` imports `create_client` from `llm_call` (coupling). Move it to a provider module in Phase 1.
+- Chat and embedding failures raise unrelated exception types. `except errors.APIError` misses chat errors. Unify in the provider adapter (1.4).
+- `llm_call.main` doesn't catch `ValueError` (blank question) or SDK API errors, so they show as a traceback. To fix with input validation and the provider adapter in 1.4.
+- `embeddings_demo` imports `create_client` from `llm_call` (coupling). Move it to a provider module in 1.4.
 
 ## Important decisions
 
@@ -82,3 +86,4 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | `gemini-embedding-2` at 768 dimensions | About 0.2 MTEB points below 1536; a quarter of 3072's storage; within pgvector's index dimension limit |
 | Chunks of 80 words with 20 overlap, K = 3 | 8/8 hit@3 on a small labelled set, with half the text of 200/40. To be re-tested in Phase 4. |
 | Embedding cache keyed by hash(model, dims, text) | 1K requests/day quota; keeps incompatible vector spaces from mixing |
+| App factory, `pydantic-settings`, standard-library JSON logging, Uvicorn access log off | See ADR-005 in DECISIONS.md |

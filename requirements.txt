@@ -5,3 +5,7 @@
 python-dotenv==1.2.4   # Loads variables from .env into the process environment
 google-genai==3.12.0   # Official Google Gemini SDK (Interactions API, embeddings)
 numpy==2.5.5           # Vector math: cosine similarity, similarity matrices
+fastapi==0.168.5          # Web framework (HTTP layer of the backend)
+uvicorn==0.58.0           # ASGI server that runs the FastAPI app
+pydantic==2.14.4          # Validation of request/response bodies and settings
+pydantic-settings==2.16.4 # Typed configuration from environment variables and .env
