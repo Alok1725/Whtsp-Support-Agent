@@ -1,7 +1,10 @@
 """Request IDs, the access log, and safe handling of unexpected errors."""
 
+import json
+import logging
+
 import pytest
-from fastapi import FastAPI
+from fastapi import BackgroundTasks, FastAPI
 from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.api
@@ -80,3 +83,18 @@ def test_exception_message_is_not_logged_in_production(make_app, log_stream) -> 
 def test_exception_message_is_logged_in_development(make_app, read_logs) -> None:
     TestClient(add_failing_route(make_app("development"))).get("/boom")
     assert SECRET in read_logs("unhandled_exception")[0]["error_message"]
+
+
+def test_background_work_is_not_counted_as_response_time(make_app, log_stream) -> None:
+    app = make_app()
+
+    @app.get("/slow-after")
+    async def slow_after(background: BackgroundTasks) -> None:
+        background.add_task(lambda: logging.getLogger("app.test").info("background_ran"))
+
+    TestClient(app).get("/slow-after")
+    entries = [json.loads(line) for line in log_stream.getvalue().splitlines()]
+    entries = [entry for entry in entries if entry["message"] in ("request_completed", "background_ran")]
+    assert [entry["message"] for entry in entries] == ["request_completed", "background_ran"]
+    # Background logs keep the request ID, so the work can be traced back.
+    assert entries[0]["request_id"] == entries[1]["request_id"]

@@ -36,6 +36,22 @@ class RequestContextMiddleware:
         started = time.perf_counter()
         status_code = 500
         response_started = False
+        completed = False
+
+        def log_completed() -> None:
+            nonlocal completed
+            if completed:
+                return
+            completed = True
+            logger.info(
+                "request_completed",
+                extra={
+                    "method": scope["method"],
+                    "path": scope["path"],  # Never the query string.
+                    "status_code": status_code,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                },
+            )
 
         async def send_with_request_id(message: Message) -> None:
             nonlocal status_code, response_started
@@ -44,6 +60,10 @@ class RequestContextMiddleware:
                 status_code = message["status"]
                 MutableHeaders(scope=message).append("X-Request-ID", request_id)
             await send(message)
+            # Log as soon as the response is out: background tasks run after it,
+            # inside the same call, and must not count as response time.
+            if message["type"] == "http.response.body" and not message.get("more_body", False):
+                log_completed()
 
         try:
             await self.app(scope, receive, send_with_request_id)
@@ -57,15 +77,7 @@ class RequestContextMiddleware:
             )
             await response(scope, receive, send_with_request_id)
         finally:
-            logger.info(
-                "request_completed",
-                extra={
-                    "method": scope["method"],
-                    "path": scope["path"],  # Never the query string.
-                    "status_code": status_code,
-                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
-                },
-            )
+            log_completed()
             request_id_var.reset(token)
 
     def _log_unhandled(self, error: Exception) -> None:

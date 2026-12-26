@@ -15,16 +15,17 @@ _Last updated: 2026-12-26_
 | 0.4 Limitations of RAG (**completes Phase 0**) | 2026-12-26 | `phase0/limitations.py`: 8 scenarios and `diagnose()`. Added a glossary and DECISIONS.md. |
 | 1.1 FastAPI foundation | 2026-12-26 | `app/`: app factory, `Settings`, JSON logging, request-context middleware, `GET /health`. |
 | 1.2 Database foundation | 2026-12-26 | PostgreSQL 18 + pgvector 1.0.0 in Docker Compose, `documents` and `chunks` tables via Alembic, async connection pool, `GET /ready`, integration tests |
+| 1.3 part A: webhook with mock sender | 2026-12-26 | Verification, signature check, parsing, duplicate-safe inbox, background processing, crash recovery, `scripts/simulate_webhook.py`. **Not tested against Meta** |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 1, Milestone 1.3: WhatsApp webhook (mock adapter first).** 1.2 is complete. Waiting for approval to start 1.3.
+**Phase 1, Milestone 1.3 part B: the real Meta test number.** Part A is complete. Part B needs a Meta developer account and ngrok.
 
 ## Pending
 
-- Phase 1: WhatsApp webhook, connect RAG
+- Phase 1: real WhatsApp client (1.3 part B), connect RAG (1.4)
 - Phase 2: LangGraph workflow, escalation, memory
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
 - Phase 4: Evaluation framework
@@ -58,10 +59,17 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | 2026-12-26 | `python -m pytest -q` | 179 passed, 4 deselected |
 | 2026-12-26 | `python -m pytest -m integration -q` | 10 passed (PostgreSQL 18, pgvector 1.0.0) |
 | 2026-12-26 | Real server, database stopped and restarted | `/ready` 200 → 503 → 200; `/health` 200 throughout |
+| 2026-12-26 | `python -m pytest -q` (1.3A, before implementation) | 5 collection errors (expected TDD red step) |
+| 2026-12-26 | `python -m pytest -q` (first implementation) | 2 failed, 245 passed: a parameter clash in a test helper; fixed |
+| 2026-12-26 | `python -m pytest -q` | 247 passed, 4 deselected |
+| 2026-12-26 | Real server with `scripts.simulate_webhook` | 3 deliveries of one message → 1 reply; forged 403; database down 503; message left by a crash answered after restart |
 
 ## Known issues
 
-- ngrok not installed yet (needed in Phase 1.3).
+- ngrok not installed yet (needed for 1.3 part B).
+- The app uses the mock sender in every environment, so `answered` means "given to the mock". 1.3 part B must select the real client and refuse the mock in production.
+- `failed` messages are not retried automatically, and recovery runs only at startup.
+- Stored messages are never deleted. A retention rule is needed before real use (Phase 2/5).
 - Gemini free-tier quota is tight. Mitigations are recorded in ADR-002 and the decision table below.
 - Free-tier limits (AI Studio, 2026-12-21): Flash-Lite 15 RPM / 250K TPM / **500 RPD**; Embedding 2: 100 RPM / 30K TPM / 1K RPD. Phase 4 must budget chat calls.
 - The default system instruction causes needless "I do not have details…" disclaimers. To revisit when prompts are designed for RAG (0.3).
@@ -93,3 +101,4 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | Embedding cache keyed by hash(model, dims, text) | 1K requests/day quota; keeps incompatible vector spaces from mixing |
 | App factory, `pydantic-settings`, standard-library JSON logging, Uvicorn access log off | See ADR-005 in DECISIONS.md |
 | pgvector inside PostgreSQL, async SQLAlchemy, Alembic, no vector index yet | See ADR-006 in DECISIONS.md |
+| Save, acknowledge, then process; duplicates decided by a unique constraint | See ADR-007 in DECISIONS.md |

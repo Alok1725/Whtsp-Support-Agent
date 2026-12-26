@@ -1,0 +1,143 @@
+"""The message inbox: save first, acknowledge, then process.
+
+Status: received -> processing -> answered | ignored | failed
+
+- `store` ignores a message ID it already has, so Meta's retries are harmless.
+- `_claim` lets exactly one worker process a message.
+- `recover` picks up messages that a crash left unfinished.
+
+A crash after sending but before recording it means a second reply later:
+at-least-once. Exactly-once isn't possible with an external API, and a repeated
+answer is better than none.
+"""
+
+import logging
+from collections.abc import Sequence
+from datetime import timedelta
+from typing import Any
+
+from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.database.models import InboundMessage
+from app.services.replies import choose_reply
+from app.whatsapp.client import Recipient, WhatsAppClient
+from app.whatsapp.payload import IncomingMessage
+
+logger = logging.getLogger(__name__)
+
+# A message still "processing" after this long was abandoned by a crash.
+CLAIM_TIMEOUT = timedelta(minutes=5)
+
+_CLAIMABLE = or_(
+    InboundMessage.status == "received",
+    and_(
+        InboundMessage.status == "processing",
+        InboundMessage.claimed_at < func.now() - CLAIM_TIMEOUT,
+    ),
+)
+
+
+class Inbox:
+    def __init__(self, sessions: async_sessionmaker[AsyncSession], whatsapp: WhatsAppClient) -> None:
+        self._sessions = sessions
+        self._whatsapp = whatsapp
+
+    async def store(self, messages: Sequence[IncomingMessage]) -> list[int]:
+        """Save new messages in one transaction; return their row IDs, not duplicates'."""
+        if not messages:
+            return []
+        rows = [
+            {
+                "whatsapp_message_id": message.message_id,
+                "sender_user_id": message.user_id,
+                "sender_phone": message.phone,
+                "message_type": message.type,
+                "body": message.text,
+                "sent_at": message.sent_at,
+            }
+            for message in messages
+        ]
+        # The unique constraint decides, not a SELECT first: two simultaneous
+        # deliveries could both see "not there yet".
+        statement = (
+            insert(InboundMessage)
+            .values(rows)
+            .on_conflict_do_nothing(index_elements=[InboundMessage.whatsapp_message_id])
+            .returning(InboundMessage.id)
+        )
+        async with self._sessions.begin() as session:
+            return sorted(await session.scalars(statement))
+
+    async def process_all(self, message_ids: Sequence[int]) -> None:
+        """Process messages one by one. Never raises: it runs after the response."""
+        for message_id in message_ids:
+            try:
+                await self._process(message_id)
+            except Exception as error:
+                # For example the database went away. `recover` retries it later.
+                logger.error(
+                    "message_processing_failed",
+                    extra={"inbound_id": message_id, "error_type": type(error).__name__},
+                )
+
+    async def recover(self) -> None:
+        """Process what an earlier run left unfinished. Called at startup."""
+        try:
+            async with self._sessions() as session:
+                ids = list(
+                    await session.scalars(
+                        select(InboundMessage.id).where(_CLAIMABLE).order_by(InboundMessage.id)
+                    )
+                )
+        except Exception as error:
+            logger.error("inbox_recovery_failed", extra={"error_type": type(error).__name__})
+            return
+        if ids:
+            logger.info("inbox_recovery_started", extra={"count": len(ids)})
+        await self.process_all(ids)
+
+    async def _process(self, message_id: int) -> None:
+        message = await self._claim(message_id)
+        if message is None:  # Another worker has it, or it is finished.
+            return
+        # No transaction is open while sending: that can take seconds and would
+        # hold a database connection.
+        try:
+            reply = choose_reply(message.message_type, message.body)
+            if reply is None:
+                result: dict[str, Any] = {"status": "ignored"}
+            else:
+                reply_id = await self._whatsapp.send_text(
+                    Recipient(phone=message.sender_phone, user_id=message.sender_user_id),
+                    reply,
+                    reply_to=message.whatsapp_message_id,
+                )
+                result = {"status": "answered", "reply_text": reply, "reply_message_id": reply_id}
+        except Exception as error:
+            logger.error(
+                "reply_failed",
+                extra={"inbound_id": message_id, "error_type": type(error).__name__},
+            )
+            result = {"status": "failed"}
+
+        async with self._sessions.begin() as session:
+            await session.execute(
+                update(InboundMessage).where(InboundMessage.id == message_id).values(**result)
+            )
+        # Our own ID: WhatsApp's message ID contains the user's phone number.
+        logger.info(
+            "message_processed", extra={"inbound_id": message_id, "status": result["status"]}
+        )
+
+    async def _claim(self, message_id: int) -> InboundMessage | None:
+        """Atomically mark a message as ours, or return None if it isn't available."""
+        statement = (
+            update(InboundMessage)
+            .where(InboundMessage.id == message_id, _CLAIMABLE)
+            .values(status="processing", claimed_at=func.now())
+            .returning(InboundMessage)
+        )
+        async with self._sessions.begin() as session:
+            return await session.scalar(statement)

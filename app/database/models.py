@@ -7,7 +7,17 @@ A change here needs a new migration in `migrations/versions/`; a test
 from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, MetaData, Text, UniqueConstraint, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    MetaData,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # A vector column has a fixed size, and it must match the embedding model's output.
@@ -20,6 +30,7 @@ class Base(DeclarativeBase):
         naming_convention={
             "pk": "pk_%(table_name)s",
             "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+            "ck": "ck_%(table_name)s_%(constraint_name)s",
             "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
         }
     )
@@ -50,3 +61,32 @@ class Chunk(Base):
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
     # Vectors from different models cannot be compared, so record which made it.
     embedding_model: Mapped[str] = mapped_column(Text)
+
+
+class InboundMessage(Base):
+    """A WhatsApp message we received, and what became of it. See services/inbox.py."""
+
+    __tablename__ = "inbound_messages"
+    __table_args__ = (
+        CheckConstraint(
+            "sender_user_id IS NOT NULL OR sender_phone IS NOT NULL", name="has_sender"
+        ),
+        CheckConstraint(
+            "status IN ('received', 'processing', 'answered', 'ignored', 'failed')",
+            name="known_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    # Unique: this is what makes repeated deliveries harmless.
+    whatsapp_message_id: Mapped[str] = mapped_column(Text, unique=True)
+    sender_user_id: Mapped[str | None] = mapped_column(Text)
+    sender_phone: Mapped[str | None] = mapped_column(Text)
+    message_type: Mapped[str] = mapped_column(Text)
+    body: Mapped[str | None] = mapped_column(Text)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    status: Mapped[str] = mapped_column(Text, server_default="received")
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reply_text: Mapped[str | None] = mapped_column(Text)
+    reply_message_id: Mapped[str | None] = mapped_column(Text)

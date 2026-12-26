@@ -20,9 +20,9 @@ def log_stream(restore_logging) -> io.StringIO:
 def make_app(log_stream: io.StringIO):
     """Build an app for the given environment and send its logs to `log_stream`."""
 
-    def build(app_env: str = "test") -> FastAPI:
+    def build(app_env: str = "test", **settings: str) -> FastAPI:
         app = create_app(
-            Settings(_env_file=None, app_env=app_env, log_level="INFO", postgres_password=None)
+            Settings(_env_file=None, app_env=app_env, log_level="INFO", postgres_password=None, **settings)
         )
         configure_logging("INFO", stream=log_stream)
         return app

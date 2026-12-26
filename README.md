@@ -2,7 +2,7 @@
 
 A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with hybrid search (pgvector + PostgreSQL full-text search, fused with Reciprocal Rank Fusion). It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
 
-> **Status:** early development. Phase 0 (fundamentals) is complete; Phase 1 has a web server and a PostgreSQL + pgvector schema, not yet connected to the RAG pipeline. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status:** early development. Phase 0 (fundamentals) is complete; Phase 1 has a web server, a PostgreSQL + pgvector schema and a signed WhatsApp webhook with a mock sender. It is not yet connected to Meta or to the RAG pipeline. See [docs/PROGRESS.md](docs/PROGRESS.md).
 > This README grows as each feature is actually built and tested.
 
 ## Documentation
@@ -41,7 +41,7 @@ The documents in `data/college_docs/` are fictional.
 
 ## Run the database and web server
 
-In `.env`, set `APP_ENV=development` and a `POSTGRES_PASSWORD` of your choice. With Docker Desktop running:
+In `.env`, set `APP_ENV=development`, and values of your choice for `POSTGRES_PASSWORD`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET`. With Docker Desktop running:
 
 ```powershell
 docker compose up -d --wait
@@ -50,6 +50,12 @@ python -m uvicorn --factory app.main:create_app --reload --reload-dir app
 ```
 
 `http://127.0.0.1:8000/health` returns `{"status":"ok"}`; `/ready` also checks the database; `/docs` is available in development only.
+
+Send a signed test message, as Meta would, from a second terminal:
+
+```powershell
+python -m scripts.simulate_webhook "When does the hostel close?"
+```
 
 ## Running tests
 

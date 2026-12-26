@@ -33,3 +33,9 @@ Each record gives the context, the decision and its consequences. Smaller choice
 - **Decision:** One PostgreSQL 18 database with pgvector in Docker; SQLAlchemy with asyncpg; Alembic migrations; no vector index yet.
 - **Alternatives:** a separate vector database; synchronous access; `create_all` instead of migrations; an HNSW index from the start.
 - **Consequences:** search is exact and linear in the number of chunks; an index is added only if measured latency requires it. The embedding column is fixed at 768 dimensions.
+
+## ADR-007: Webhook inbox: save, acknowledge, then process (2026-12-26)
+- **Context:** Meta retries failed deliveries for up to 7 days, may deliver duplicates, and answering will take seconds once an LLM is involved.
+- **Decision:** Verify the signature, insert with a unique message ID (`ON CONFLICT DO NOTHING`), return 200, then process in a background task. Workers claim rows atomically; startup recovers unfinished ones. Database errors return 503 so that Meta retries.
+- **Alternatives:** answer before returning 200; Redis with Celery; checking for duplicates with a `SELECT`.
+- **Consequences:** at-least-once processing, so a crash at the wrong moment can repeat a reply. Users are identified by Meta's user ID or phone number, because either can be missing.
