@@ -3,6 +3,8 @@
     python -m scripts.simulate_webhook "When does the hostel close?"
     python -m scripts.simulate_webhook "Hi" --repeat 3     # duplicate deliveries
     python -m scripts.simulate_webhook "Hi" --bad-signature
+
+The sender is a made-up number, so this needs WHATSAPP_SENDER=mock.
 """
 
 import argparse
@@ -39,7 +41,12 @@ def main() -> int:
     parser.add_argument("--url", default="http://127.0.0.1:8000/webhooks/whatsapp")
     args = parser.parse_args()
 
-    secret = Settings().whatsapp_app_secret
+    settings = Settings()
+    if settings.whatsapp_sender != "mock":
+        print("Set WHATSAPP_SENDER=mock in .env and restart the server first: with the real\n"
+              "sender, it would try to message the made-up number.", file=sys.stderr)
+        return 1
+    secret = settings.whatsapp_app_secret
     if secret is None:
         print("WHATSAPP_APP_SECRET is not set in .env", file=sys.stderr)
         return 1

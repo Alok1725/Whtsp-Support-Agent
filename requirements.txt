@@ -13,3 +13,4 @@ sqlalchemy[asyncio]==2.1.10  # Tables as Python classes, safe SQL, pooling
 asyncpg==0.32.0              # Async PostgreSQL driver
 alembic==1.20.1              # Versioned schema migrations
 pgvector==0.5.1              # SQLAlchemy type and operators for vector columns
+httpx2==2.18.1               # Async HTTP client: calls the WhatsApp API (tests use it too)

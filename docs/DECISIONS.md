@@ -39,3 +39,9 @@ Each record gives the context, the decision and its consequences. Smaller choice
 - **Decision:** Verify the signature, insert with a unique message ID (`ON CONFLICT DO NOTHING`), return 200, then process in a background task. Workers claim rows atomically; startup recovers unfinished ones. Database errors return 503 so that Meta retries.
 - **Alternatives:** answer before returning 200; Redis with Celery; checking for duplicates with a `SELECT`.
 - **Consequences:** at-least-once processing, so a crash at the wrong moment can repeat a reply. Users are identified by Meta's user ID or phone number, because either can be missing.
+
+## ADR-008: Sending replies and tracking delivery (2026-12-27)
+- **Context:** Meta's send API documents no idempotency key, so a repeated request sends a second message. A 200 means "accepted"; the outcome arrives later as a status webhook, in no guaranteed order and possibly before the reply's ID is saved.
+- **Decision:** Retry (after 1 s and 4 s) only when nothing can have been sent: no connection, or a refusal Meta describes as temporary. Record other failures with Meta's code. Keep statuses in their own table and only move them forward (`sent < delivered < read < failed`). The real sender must be selected with `WHATSAPP_SENDER=meta`; production refuses the mock.
+- **Alternatives:** retry every failure; update the status on the inbox row; use the real sender whenever a token exists.
+- **Consequences:** a timeout can leave a question without a reply, recorded as `failed`. Failed messages are not retried later. Seeing the full history of a message needs a join.

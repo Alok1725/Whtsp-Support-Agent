@@ -90,3 +90,25 @@ class InboundMessage(Base):
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reply_text: Mapped[str | None] = mapped_column(Text)
     reply_message_id: Mapped[str | None] = mapped_column(Text)
+    # Why sending failed. Meta's code is missing if Meta didn't give one.
+    failure_code: Mapped[int | None]
+    failure_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class MessageDelivery(Base):
+    """The latest status of a message we sent, as reported by Meta's webhooks.
+
+    A separate table, because a status can arrive before we have saved the
+    reply's ID. Join on inbound_messages.reply_message_id.
+    """
+
+    __tablename__ = "message_deliveries"
+    __table_args__ = (
+        CheckConstraint("status IN ('sent', 'delivered', 'read', 'failed')", name="known_status"),
+    )
+
+    whatsapp_message_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    status: Mapped[str] = mapped_column(Text)
+    status_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    error_code: Mapped[int | None]
+    error_detail: Mapped[str | None] = mapped_column(Text)

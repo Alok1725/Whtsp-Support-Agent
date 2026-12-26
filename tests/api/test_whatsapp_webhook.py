@@ -7,7 +7,16 @@ from fastapi.testclient import TestClient
 
 from app.api.routes import whatsapp
 from app.whatsapp.signature import sign
-from tests.payloads import MESSAGE_ID, PHONE, USER_ID, text_message, to_bytes, webhook
+from tests.payloads import (
+    MESSAGE_ID,
+    PHONE,
+    USER_ID,
+    failure,
+    status_update,
+    text_message,
+    to_bytes,
+    webhook,
+)
 
 pytestmark = [pytest.mark.api, pytest.mark.security]
 
@@ -21,8 +30,15 @@ class FakeInbox:
         self.error = error
         self.stored: list = []
         self.processed: list[int] = []
+        self.statuses: list = []
+        self.calls: list[str] = []
+
+    async def record_statuses(self, statuses: list) -> None:
+        self.calls.append("statuses")
+        self.statuses += statuses
 
     async def store(self, messages: list) -> list[int]:
+        self.calls.append("messages")
         if self.error:
             raise self.error
         self.stored += messages
@@ -110,10 +126,18 @@ def test_a_signed_body_we_cannot_read_is_acknowledged(client, inbox, read_logs) 
     assert len(read_logs("webhook_unreadable")) == 1
 
 
-def test_status_updates_store_nothing(client, inbox) -> None:
-    body = to_bytes(webhook(statuses=[{"id": "x", "status": "read"}]))
+def test_status_updates_are_recorded_and_not_answered(client, inbox) -> None:
+    body = to_bytes(webhook(statuses=[status_update("failed", errors=failure())]))
     assert post(client, body).status_code == 200
+    assert [(status.status, status.error_code) for status in inbox.statuses] == [("failed", 131031)]
     assert inbox.stored == [] and inbox.processed == []
+
+
+def test_statuses_are_saved_before_messages(client, inbox) -> None:
+    # The other way round, a status failure after the messages were saved would
+    # make Meta redeliver them as duplicates, which are never processed.
+    post(client, to_bytes(webhook(text_message(), statuses=[status_update()])))
+    assert inbox.calls == ["statuses", "messages"]
 
 
 def test_oversized_body_is_refused(client, inbox) -> None:
@@ -146,3 +170,17 @@ def test_without_secrets_the_webhook_is_closed(make_app, inbox) -> None:
 def test_without_a_database_the_webhook_is_closed(make_app) -> None:
     client = TestClient(make_app(whatsapp_app_secret=APP_SECRET))
     assert post(client, to_bytes(webhook(text_message()))).status_code == 503
+
+
+def test_production_refuses_the_mock_sender(make_app) -> None:
+    # The mock would mark questions as answered that nobody answered. A 503 makes
+    # Meta keep the message and try again.
+    app = make_app("production", whatsapp_app_secret=APP_SECRET)
+    assert app.state.whatsapp is None
+    assert post(TestClient(app), to_bytes(webhook(text_message()))).status_code == 503
+
+
+def test_the_real_sender_is_used_when_configured(make_app) -> None:
+    app = make_app("production", whatsapp_sender="meta", whatsapp_access_token="t",
+                   whatsapp_phone_number_id="1")
+    assert type(app.state.whatsapp).__name__ == "MetaWhatsAppClient"

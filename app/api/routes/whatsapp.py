@@ -76,20 +76,21 @@ async def receive_webhook(
         return {"status": "ignored"}
 
     # 3. Save before acknowledging. Without a 200, Meta delivers it again.
-    new_ids: list[int] = []
-    if webhook.messages:
-        try:
-            new_ids = await inbox.store(webhook.messages)
-        except Exception as error:
-            logger.error("webhook_store_failed", extra={"error_type": type(error).__name__})
-            raise HTTPException(503, "Temporarily unavailable") from None
+    #    Messages last: if saving statuses failed after them, the redelivered
+    #    messages would count as duplicates and never be processed.
+    try:
+        await inbox.record_statuses(webhook.statuses)
+        new_ids = await inbox.store(webhook.messages)
+    except Exception as error:
+        logger.error("webhook_store_failed", extra={"error_type": type(error).__name__})
+        raise HTTPException(503, "Temporarily unavailable") from None
 
     logger.info(
         "webhook_received",
         extra={
             "messages": len(webhook.messages),
             "duplicates": len(webhook.messages) - len(new_ids),
-            "statuses": webhook.status_count,
+            "statuses": len(webhook.statuses),
             "skipped": webhook.skipped_count,
         },
     )

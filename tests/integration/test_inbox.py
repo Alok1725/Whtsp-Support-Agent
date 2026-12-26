@@ -10,14 +10,23 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.database.models import InboundMessage
+from app.database.models import InboundMessage, MessageDelivery
 from app.main import create_app
 from app.services.inbox import Inbox
 from app.services.replies import PLACEHOLDER, TEXT_ONLY_NOTICE
-from app.whatsapp.client import MockWhatsAppClient
-from app.whatsapp.payload import IncomingMessage
+from app.whatsapp.client import MockWhatsAppClient, SendError
+from app.whatsapp.payload import IncomingMessage, StatusUpdate
 from app.whatsapp.signature import sign
-from tests.payloads import MESSAGE_ID, PHONE, USER_ID, text_message, to_bytes, webhook
+from tests.payloads import (
+    MESSAGE_ID,
+    PHONE,
+    USER_ID,
+    failure,
+    status_update,
+    text_message,
+    to_bytes,
+    webhook,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -30,7 +39,7 @@ def incoming(content: str = "Hello", **changes) -> IncomingMessage:
 async def sessions(alembic_config) -> AsyncIterator[async_sessionmaker]:
     engine = create_async_engine(alembic_config.attributes["url"])
     async with engine.begin() as connection:
-        await connection.execute(text("TRUNCATE inbound_messages"))
+        await connection.execute(text("TRUNCATE inbound_messages, message_deliveries"))
     yield async_sessionmaker(engine, expire_on_commit=False)
     await engine.dispose()
 
@@ -152,3 +161,68 @@ async def test_the_whole_path_over_http(sessions, test_settings, restore_logging
     assert await asyncio.to_thread(deliver_twice) == [200, 200]
     assert [row.status for row in await rows(sessions)] == ["answered"]
     assert len(app.state.whatsapp.sent) == 1
+
+
+@pytest.mark.anyio
+async def test_metas_reason_for_a_refusal_is_recorded(sessions) -> None:
+    class Refuses(MockWhatsAppClient):
+        async def send_text(self, *args, **kwargs) -> str:
+            raise SendError("Token expired.", code=190)
+
+    inbox = Inbox(sessions, Refuses())
+    await inbox.process_all(await inbox.store([incoming()]))
+    [row] = await rows(sessions)
+    assert (row.status, row.failure_code, row.failure_reason) == ("failed", 190, "Token expired.")
+
+
+# --- Delivery statuses of our replies ------------------------------------------
+
+
+def update(status: str, **changes) -> StatusUpdate:
+    return StatusUpdate.model_validate(status_update(status, **changes))
+
+
+async def deliveries(sessions) -> list[tuple]:
+    async with sessions() as session:
+        found = await session.scalars(select(MessageDelivery).order_by(MessageDelivery.whatsapp_message_id))
+        return [(row.whatsapp_message_id, row.status, row.error_code) for row in found]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("arrivals", "final"),
+    [
+        (["sent", "delivered", "read"], "read"),
+        (["read", "delivered", "sent"], "read"),  # Out of order.
+        (["sent", "sent"], "sent"),  # Delivered twice.
+        (["sent", "failed"], "failed"),
+        (["failed", "sent"], "failed"),
+    ],
+)
+async def test_a_delivery_status_only_moves_forward(sessions, inbox, arrivals, final) -> None:
+    for status in arrivals:
+        await inbox.record_statuses([update(status)])
+    assert [row[1] for row in await deliveries(sessions)] == [final]
+
+
+@pytest.mark.anyio
+async def test_one_webhook_can_hold_several_statuses_of_one_message(sessions, inbox) -> None:
+    await inbox.record_statuses([update("read"), update("sent"), update("sent", id="wamid.other")])
+    assert await deliveries(sessions) == [("wamid.other", "sent", None), ("wamid.reply", "read", None)]
+
+
+@pytest.mark.anyio
+async def test_a_failed_delivery_keeps_metas_reason(sessions, inbox, caplog) -> None:
+    await inbox.record_statuses([update("failed", errors=failure())])
+    async with sessions() as session:
+        [row] = await session.scalars(select(MessageDelivery))
+    assert (row.error_code, row.error_detail) == (131031, "Business account has been locked.")
+    [record] = [record for record in caplog.records if record.message == "reply_delivery_failed"]
+    assert record.error_code == 131031
+
+
+@pytest.mark.anyio
+async def test_simultaneous_statuses_do_not_overwrite_a_later_one(sessions, inbox) -> None:
+    await asyncio.gather(*(inbox.record_statuses([update(status)])
+                           for status in ["sent", "read", "delivered", "sent", "delivered"]))
+    assert [row[1] for row in await deliveries(sessions)] == ["read"]

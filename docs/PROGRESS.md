@@ -1,6 +1,6 @@
 # Progress Tracker
 
-_Last updated: 2026-12-26_
+_Last updated: 2026-12-27_
 
 ## Completed milestones
 
@@ -15,17 +15,18 @@ _Last updated: 2026-12-26_
 | 0.4 Limitations of RAG (**completes Phase 0**) | 2026-12-26 | `phase0/limitations.py`: 8 scenarios and `diagnose()`. Added a glossary and DECISIONS.md. |
 | 1.1 FastAPI foundation | 2026-12-26 | `app/`: app factory, `Settings`, JSON logging, request-context middleware, `GET /health`. |
 | 1.2 Database foundation | 2026-12-26 | PostgreSQL 18 + pgvector 1.0.0 in Docker Compose, `documents` and `chunks` tables via Alembic, async connection pool, `GET /ready`, integration tests |
-| 1.3 part A: webhook with mock sender | 2026-12-26 | Verification, signature check, parsing, duplicate-safe inbox, background processing, crash recovery, `scripts/simulate_webhook.py`. **Not tested against Meta** |
+| 1.3 part A: webhook with mock sender | 2026-12-26 | Verification, signature check, parsing, duplicate-safe inbox, background processing, crash recovery, `scripts/simulate_webhook.py`. Tested with Meta on 2026-12-27 |
+| 1.3 part B: real sender | 2026-12-27 | `MetaWhatsAppClient` with safe retries, delivery statuses, stored error codes, mock refused in production. Real messages arrive; **delivery of replies is blocked by Meta** (see Known issues) |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 1, Milestone 1.3 part B: the real Meta test number.** Part A is complete. Part B needs a Meta developer account and ngrok.
+**Phase 1, Milestone 1.4: connect the RAG pipeline.** Milestone 1.3 is complete in code; seeing a reply on a phone waits for Meta to unlock the test account.
 
 ## Pending
 
-- Phase 1: real WhatsApp client (1.3 part B), connect RAG (1.4)
+- Phase 1: a delivered reply on a phone (1.3, waiting for Meta), connect RAG (1.4)
 - Phase 2: LangGraph workflow, escalation, memory
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
 - Phase 4: Evaluation framework
@@ -63,11 +64,17 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | 2026-12-26 | `python -m pytest -q` (first implementation) | 2 failed, 245 passed: a parameter clash in a test helper; fixed |
 | 2026-12-26 | `python -m pytest -q` | 247 passed, 4 deselected |
 | 2026-12-26 | Real server with `scripts.simulate_webhook` | 3 deliveries of one message → 1 reply; forged 403; database down 503; message left by a crash answered after restart |
+| 2026-12-27 | Real phone → Meta → ngrok → server, mock sender | Message saved once and processed; no private data in the logs |
+| 2026-12-27 | `python -m pytest -q` (1.3B, before implementation) | 2 collection errors (expected TDD red step) |
+| 2026-12-27 | `python -m pytest -q` | 303 passed, 4 deselected |
+| 2026-12-27 | Real phone message with the real sender | Meta accepted the reply (HTTP 200), then reported it `failed` with 131031; code and reason stored |
 
 ## Known issues
 
-- ngrok not installed yet (needed for 1.3 part B).
-- The app uses the mock sender in every environment, so `answered` means "given to the mock". 1.3 part B must select the real client and refuse the mock in production.
+- **Replies are not delivered yet:** Meta has locked the test account (error 131031). Receiving works.
+- Not yet seen with the real Meta: duplicate or out-of-order deliveries. Tests cover both.
+- Meta's temporary access token expires within hours. Longer use needs a system user token.
+- Replies longer than 4096 characters are not split. To handle in 1.4.
 - `failed` messages are not retried automatically, and recovery runs only at startup.
 - Stored messages are never deleted. A retention rule is needed before real use (Phase 2/5).
 - Gemini free-tier quota is tight. Mitigations are recorded in ADR-002 and the decision table below.
@@ -102,3 +109,4 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | App factory, `pydantic-settings`, standard-library JSON logging, Uvicorn access log off | See ADR-005 in DECISIONS.md |
 | pgvector inside PostgreSQL, async SQLAlchemy, Alembic, no vector index yet | See ADR-006 in DECISIONS.md |
 | Save, acknowledge, then process; duplicates decided by a unique constraint | See ADR-007 in DECISIONS.md |
+| Retry a send only when nothing can have been sent; delivery statuses only move forward | See ADR-008 in DECISIONS.md |

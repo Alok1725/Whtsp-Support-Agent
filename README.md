@@ -2,7 +2,7 @@
 
 A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with hybrid search (pgvector + PostgreSQL full-text search, fused with Reciprocal Rank Fusion). It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
 
-> **Status:** early development. Phase 0 (fundamentals) is complete; Phase 1 has a web server, a PostgreSQL + pgvector schema and a signed WhatsApp webhook with a mock sender. It is not yet connected to Meta or to the RAG pipeline. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status:** early development. Phase 0 (fundamentals) is complete; Phase 1 has a web server, a PostgreSQL + pgvector schema and a WhatsApp integration that receives real messages and sends replies through Meta's Cloud API. Replies are still a fixed placeholder: the RAG pipeline is not connected yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
 > This README grows as each feature is actually built and tested.
 
 ## Documentation
@@ -56,6 +56,11 @@ Send a signed test message, as Meta would, from a second terminal:
 ```powershell
 python -m scripts.simulate_webhook "When does the hostel close?"
 ```
+
+By default a mock sender only logs the replies. To use a real WhatsApp test number, set `WHATSAPP_SENDER=meta`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and the app's own `WHATSAPP_APP_SECRET` in `.env`. Meta must reach the server at a public HTTPS address, for example with `ngrok http 8000`:
+
+1. In the Meta App Dashboard, set the callback URL to `https://<your-address>/webhooks/whatsapp` with your verify token, and subscribe to `messages`.
+2. Subscribe the app to the WhatsApp account: `POST https://graph.facebook.com/v27.0/<account ID>/subscribed_apps`. Without this, no messages arrive.
 
 ## Running tests
 

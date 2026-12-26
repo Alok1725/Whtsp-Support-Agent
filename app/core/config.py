@@ -5,9 +5,9 @@ Priority, highest first: constructor arguments, environment variables, the
 declared; other keys in `.env` (such as GEMINI_API_KEY) are ignored for now.
 """
 
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -42,6 +42,12 @@ class Settings(BaseSettings):
     whatsapp_verify_token: SecretStr | None = None  # Chosen by us, entered at Meta.
     whatsapp_app_secret: SecretStr | None = None  # Issued by Meta, signs deliveries.
 
+    # Sending real messages must be asked for; credentials alone don't enable it.
+    whatsapp_sender: Literal["mock", "meta"] = "mock"
+    whatsapp_access_token: SecretStr | None = None
+    # Meta's ID of our number, not the number itself. It becomes part of a URL.
+    whatsapp_phone_number_id: str | None = Field(default=None, pattern=r"^[0-9]+$")
+
     @property
     def database_url(self) -> URL | None:
         """The SQLAlchemy URL, or None when no password is configured."""
@@ -57,7 +63,24 @@ class Settings(BaseSettings):
             database=self.postgres_db,
         )
 
-    @field_validator("postgres_password", "whatsapp_verify_token", "whatsapp_app_secret")
+    @model_validator(mode="after")
+    def _real_sender_has_credentials(self) -> Self:
+        if self.whatsapp_sender == "meta" and not (
+            self.whatsapp_access_token and self.whatsapp_phone_number_id
+        ):
+            raise ValueError(
+                "WHATSAPP_SENDER=meta needs WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID"
+            )
+        return self
+
+    @field_validator("whatsapp_phone_number_id", mode="before")
+    @classmethod
+    def _blank_id_means_missing(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator(
+        "postgres_password", "whatsapp_verify_token", "whatsapp_app_secret", "whatsapp_access_token"
+    )
     @classmethod
     def _blank_means_missing(cls, value: SecretStr | None) -> SecretStr | None:
         # An empty secret must never count as a configured one.

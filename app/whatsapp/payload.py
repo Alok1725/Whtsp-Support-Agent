@@ -1,14 +1,15 @@
-"""Turn Meta's nested webhook JSON into a flat list of messages.
+"""Turn Meta's nested webhook JSON into flat lists of messages and statuses.
 
-One delivery may hold many messages and status updates. Each message is
+One delivery may hold many messages and status updates. Each item is
 validated separately, so one malformed item doesn't lose the others.
 """
 
 import json
 from dataclasses import dataclass, field
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal, TypeVar
 
 from pydantic import (
+    AliasChoices,
     AliasPath,
     AwareDatetime,
     BaseModel,
@@ -28,6 +29,11 @@ def _storable(value: Any) -> Any:
 
 
 StorableText = Annotated[str, BeforeValidator(_storable)]
+
+
+def _error_code(value: Any) -> int | None:
+    """An odd code must not hide the failure itself, so drop only the code."""
+    return value if isinstance(value, int) and 0 <= value < 2**31 else None
 
 
 class IncomingMessage(BaseModel):
@@ -51,15 +57,48 @@ class IncomingMessage(BaseModel):
         return self
 
 
+class StatusUpdate(BaseModel):
+    """What became of a message we sent."""
+
+    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
+
+    message_id: StorableText = Field(validation_alias="id", min_length=1, max_length=512)
+    # Meta also has "played", for voice messages, which we don't send.
+    status: Literal["sent", "delivered", "read", "failed"]
+    status_at: AwareDatetime = Field(validation_alias="timestamp")
+    error_code: Annotated[int | None, BeforeValidator(_error_code)] = Field(
+        default=None, validation_alias=AliasPath("errors", 0, "code")
+    )
+    error_detail: StorableText | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            AliasPath("errors", 0, "error_data", "details"), AliasPath("errors", 0, "title")
+        ),
+    )
+
+
 @dataclass(frozen=True)
 class ParsedWebhook:
     messages: list[IncomingMessage] = field(default_factory=list)
-    status_count: int = 0  # Sent, delivered, read or failed updates.
-    skipped_count: int = 0  # Messages that failed validation.
+    statuses: list[StatusUpdate] = field(default_factory=list)
+    skipped_count: int = 0  # Items that failed validation.
+
+
+Item = TypeVar("Item", bound=BaseModel)
 
 
 def _items(value: Any) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _valid(model: type[Item], items: list[dict[str, Any]]) -> list[Item]:
+    valid = []
+    for item in items:
+        try:
+            valid.append(model.model_validate(item))
+        except ValidationError:
+            continue
+    return valid
 
 
 def parse_webhook(body: bytes) -> ParsedWebhook:
@@ -72,16 +111,16 @@ def parse_webhook(body: bytes) -> ParsedWebhook:
         raise ValueError("not a WhatsApp webhook")
 
     messages: list[IncomingMessage] = []
-    status_count = skipped_count = 0
+    statuses: list[StatusUpdate] = []
+    item_count = 0
     for entry in _items(payload.get("entry")):
         for change in _items(entry.get("changes")):
             value = change.get("value")
             if change.get("field") != "messages" or not isinstance(value, dict):
                 continue
-            status_count += len(_items(value.get("statuses")))
-            for item in _items(value.get("messages")):
-                try:
-                    messages.append(IncomingMessage.model_validate(item))
-                except ValidationError:
-                    skipped_count += 1
-    return ParsedWebhook(messages, status_count, skipped_count)
+            message_items = _items(value.get("messages"))
+            status_items = _items(value.get("statuses"))
+            messages += _valid(IncomingMessage, message_items)
+            statuses += _valid(StatusUpdate, status_items)
+            item_count += len(message_items) + len(status_items)
+    return ParsedWebhook(messages, statuses, item_count - len(messages) - len(statuses))

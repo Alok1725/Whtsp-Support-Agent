@@ -6,6 +6,11 @@ import pytest
 
 
 @pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture
 def restore_logging():
     """Put the global logging configuration back after a test that changes it."""
     names = ("", "uvicorn", "uvicorn.error", "uvicorn.access")

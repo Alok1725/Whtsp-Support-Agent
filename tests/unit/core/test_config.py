@@ -13,7 +13,8 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("APP_NAME", "APP_ENV", "LOG_LEVEL"):
+    for name in ("APP_NAME", "APP_ENV", "LOG_LEVEL", "WHATSAPP_SENDER",
+                 "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -54,3 +55,29 @@ def test_validation_error_does_not_echo_the_value(monkeypatch: pytest.MonkeyPatc
         Settings(_env_file=None)
     assert "pasted-secret-123" not in str(error.value).lower()
     assert "log_level" in str(error.value)
+
+
+# --- Choosing the WhatsApp sender ----------------------------------------------
+
+
+@pytest.mark.security
+def test_nothing_is_really_sent_unless_asked_for() -> None:
+    # Having credentials isn't enough: the real sender must be chosen explicitly.
+    settings = Settings(_env_file=None, whatsapp_access_token="t", whatsapp_phone_number_id="1")
+    assert settings.whatsapp_sender == "mock"
+
+
+@pytest.mark.parametrize("missing", ["whatsapp_access_token", "whatsapp_phone_number_id"])
+@pytest.mark.parametrize("blank", [None, "", "  "])
+def test_the_real_sender_needs_both_credentials(missing: str, blank: str | None) -> None:
+    values = {"whatsapp_access_token": "secret-token", "whatsapp_phone_number_id": "123", missing: blank}
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None, whatsapp_sender="meta", **values)
+    assert "WHATSAPP_ACCESS_TOKEN" in str(error.value)
+    assert "secret-token" not in str(error.value)
+
+
+def test_the_phone_number_id_must_be_digits() -> None:
+    # It becomes part of a URL. A phone number such as "+1 555..." is a likely mistake.
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, whatsapp_phone_number_id="+1 555 0100")

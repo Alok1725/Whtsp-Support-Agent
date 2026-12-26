@@ -22,6 +22,17 @@ def text_message(text: str = "Hello", /, **changes: Any) -> dict[str, Any]:
     return {key: value for key, value in message.items() if value is not None}
 
 
+def status_update(status: str = "delivered", /, **changes: Any) -> dict[str, Any]:
+    """One status object: what became of a message we sent."""
+    return {"id": "wamid.reply", "status": status, "timestamp": "1750030073",
+            "recipient_id": PHONE, **changes}
+
+
+def failure(code: int = 131031) -> list[dict[str, Any]]:
+    return [{"code": code, "title": "Business Account locked", "message": "Business Account locked",
+             "error_data": {"details": "Business account has been locked."}}]
+
+
 def webhook(*messages: Any, statuses: list | None = None) -> dict[str, Any]:
     value: dict[str, Any] = {
         "messaging_product": "whatsapp",

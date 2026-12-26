@@ -22,8 +22,15 @@ def test_settings() -> Settings:
     settings = Settings()
     if settings.postgres_password is None:
         pytest.skip("POSTGRES_PASSWORD is not set")
-    # Always a separate database: the tests drop and recreate it.
-    return settings.model_copy(update={"postgres_db": f"{settings.postgres_db}_test"})
+    # Always a separate database: the tests drop and recreate it. Always the mock:
+    # the developer's .env may select the real sender.
+    return settings.model_copy(
+        update={
+            "postgres_db": f"{settings.postgres_db}_test",
+            "whatsapp_sender": "mock",
+            "whatsapp_access_token": None,
+        }
+    )
 
 
 async def recreate_database(url: URL) -> None:
@@ -49,11 +56,6 @@ def alembic_config(test_settings: Settings) -> Config:
     config.attributes["url"] = test_settings.database_url
     command.upgrade(config, "head")
     return config
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 @pytest.fixture

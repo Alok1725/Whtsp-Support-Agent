@@ -5,7 +5,16 @@ from datetime import UTC, datetime
 import pytest
 
 from app.whatsapp.payload import parse_webhook
-from tests.payloads import MESSAGE_ID, PHONE, USER_ID, text_message, to_bytes, webhook
+from tests.payloads import (
+    MESSAGE_ID,
+    PHONE,
+    USER_ID,
+    failure,
+    status_update,
+    text_message,
+    to_bytes,
+    webhook,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -39,9 +48,31 @@ def test_several_messages_in_one_delivery() -> None:
     assert [message.text for message in parsed.messages] == ["a", "b"]
 
 
-def test_status_updates_are_counted_not_treated_as_messages() -> None:
-    parsed = parse_webhook(to_bytes(webhook(statuses=[{"id": "x", "status": "delivered"}])))
-    assert (parsed.messages, parsed.status_count) == ([], 1)
+def test_a_failed_status_carries_metas_reason() -> None:
+    parsed = parse_webhook(to_bytes(webhook(statuses=[status_update("failed", errors=failure())])))
+    [status] = parsed.statuses
+    assert parsed.messages == []
+    assert (status.message_id, status.status) == ("wamid.reply", "failed")
+    assert (status.error_code, status.error_detail) == (131031, "Business account has been locked.")
+
+
+def test_a_normal_status_has_no_error() -> None:
+    [status] = parse_webhook(to_bytes(webhook(statuses=[status_update("read")]))).statuses
+    assert (status.status, status.error_code, status.error_detail) == ("read", None, None)
+
+
+@pytest.mark.parametrize("changes", [{"status": "played"}, {"status": None}, {"id": ""}, {"timestamp": "x"}])
+def test_unusable_statuses_are_skipped_without_losing_the_rest(changes: dict) -> None:
+    statuses = [{**status_update(), **changes}, status_update("read")]
+    parsed = parse_webhook(to_bytes(webhook(statuses=statuses)))
+    assert [status.status for status in parsed.statuses] == ["read"]
+    assert parsed.skipped_count == 1
+
+
+@pytest.mark.parametrize("errors", ["x", [], [{}], [{"code": "x"}], [{"code": 10**12}]])
+def test_a_failure_with_an_odd_error_is_still_a_failure(errors) -> None:
+    [status] = parse_webhook(to_bytes(webhook(statuses=[status_update("failed", errors=errors)]))).statuses
+    assert (status.status, status.error_code) == ("failed", None)
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
-"""Sending messages: one interface, so the real sender can replace the mock."""
+"""Sending messages: one interface with two senders, this mock and `meta.py`."""
 
 import logging
 from collections import deque
@@ -17,10 +17,28 @@ class Recipient:
     user_id: str | None
 
 
+class SendError(Exception):
+    """The message was not accepted, or we cannot know whether it was.
+
+    `reason` can contain personal data, so store it but don't log it.
+    """
+
+    def __init__(self, reason: str, *, code: int | None = None, temporary: bool = False) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.code = code  # Meta's error code, if Meta gave one.
+        self.temporary = temporary
+
+
 class WhatsAppClient(Protocol):
     async def send_text(self, recipient: Recipient, text: str, *, reply_to: str) -> str:
-        """Send `text` as a reply to the message `reply_to`; return the new message's ID."""
+        """Send `text` as a reply to the message `reply_to`; return the new message's ID.
+
+        Raises SendError.
+        """
         ...
+
+    async def close(self) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -42,3 +60,6 @@ class MockWhatsAppClient:
         self.sent.append(SentMessage(recipient, text, reply_to, message_id))
         logger.info("mock_message_sent", extra={"text_length": len(text)})
         return message_id
+
+    async def close(self) -> None:
+        pass

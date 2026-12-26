@@ -9,6 +9,9 @@ Status: received -> processing -> answered | ignored | failed
 A crash after sending but before recording it means a second reply later:
 at-least-once. Exactly-once isn't possible with an external API, and a repeated
 answer is better than none.
+
+"answered" means Meta accepted the reply. Whether it reached the user comes later,
+as a status update: see `record_statuses`.
 """
 
 import logging
@@ -17,18 +20,21 @@ from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import and_, func, or_, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import array, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.database.models import InboundMessage
+from app.database.models import InboundMessage, MessageDelivery
 from app.services.replies import choose_reply
-from app.whatsapp.client import Recipient, WhatsAppClient
-from app.whatsapp.payload import IncomingMessage
+from app.whatsapp.client import Recipient, SendError, WhatsAppClient
+from app.whatsapp.payload import IncomingMessage, StatusUpdate
 
 logger = logging.getLogger(__name__)
 
 # A message still "processing" after this long was abandoned by a crash.
 CLAIM_TIMEOUT = timedelta(minutes=5)
+
+# Later wins, whatever the order of arrival. "failed" is last: never lose a failure.
+_DELIVERY_ORDER = ("sent", "delivered", "read", "failed")
 
 _CLAIMABLE = or_(
     InboundMessage.status == "received",
@@ -69,6 +75,44 @@ class Inbox:
         )
         async with self._sessions.begin() as session:
             return sorted(await session.scalars(statement))
+
+    async def record_statuses(self, statuses: Sequence[StatusUpdate]) -> None:
+        """Save the latest status of messages we sent. Safe to repeat, in any order."""
+        # One statement can't update a row twice, so keep one status per message.
+        latest: dict[str, StatusUpdate] = {}
+        for status in sorted(statuses, key=lambda item: _DELIVERY_ORDER.index(item.status)):
+            latest[status.message_id] = status
+        if not latest:
+            return
+        # A fixed order, so that two simultaneous webhooks can't deadlock.
+        rows = [
+            {
+                "whatsapp_message_id": message_id,
+                "status": status.status,
+                "status_at": status.status_at,
+                "error_code": status.error_code,
+                "error_detail": status.error_detail,
+            }
+            for message_id, status in sorted(latest.items())
+        ]
+        statement = insert(MessageDelivery).values(rows)
+        new, order = statement.excluded, array(_DELIVERY_ORDER)
+        statement = statement.on_conflict_do_update(
+            index_elements=[MessageDelivery.whatsapp_message_id],
+            set_={
+                "status": new.status,
+                "status_at": new.status_at,
+                "error_code": new.error_code,
+                "error_detail": new.error_detail,
+            },
+            where=func.array_position(order, new.status)
+            > func.array_position(order, MessageDelivery.status),
+        )
+        async with self._sessions.begin() as session:
+            await session.execute(statement)
+        for status in latest.values():
+            if status.status == "failed":
+                logger.warning("reply_delivery_failed", extra={"error_code": status.error_code})
 
     async def process_all(self, message_ids: Sequence[int]) -> None:
         """Process messages one by one. Never raises: it runs after the response."""
@@ -115,6 +159,13 @@ class Inbox:
                     reply_to=message.whatsapp_message_id,
                 )
                 result = {"status": "answered", "reply_text": reply, "reply_message_id": reply_id}
+        except SendError as error:
+            logger.error("reply_failed", extra={"inbound_id": message_id, "error_code": error.code})
+            result = {
+                "status": "failed",
+                "failure_code": error.code,
+                "failure_reason": error.reason,
+            }
         except Exception as error:
             logger.error(
                 "reply_failed",
