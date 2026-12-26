@@ -69,7 +69,7 @@ def build_request(
     - `thinking_level="low"` keeps billed (but invisible) thought tokens down.
     - `store=False` asks the provider not to retain the interaction; we will
       keep our own conversation history in PostgreSQL later.
-    - No `temperature`: current Gemini models ignore it (see docs/learning).
+    - No `temperature`: current Gemini models ignore it.
     """
     cleaned_question = question.strip()
     if not cleaned_question:

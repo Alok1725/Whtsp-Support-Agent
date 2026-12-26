@@ -8,12 +8,12 @@ _Last updated: 2026-12-26_
 |---|---|---|
 | Kickoff: repo inspection, architecture, roadmap | 2026-12-20 | Folder was empty; Python 3.12.7, Git, Docker present |
 | 0.0 Workspace setup | 2026-12-20 | git repo (`main`), `.gitignore`, `.venv`, pinned deps, pytest config with markers, `.env.example`, docs. Commit `d6f2fa5` |
-| 0.1 First LLM API call | 2026-12-20 | `phase0/config.py`, `phase0/llm_call.py` (Interactions API, streaming and non-streaming, timeout and retries). Notes: [docs/learning/0.1-llm-apis.md](learning/0.1-llm-apis.md) |
-| 0.2 Embeddings and cosine similarity | 2026-12-21 | `phase0/similarity.py` (cosine by hand and with NumPy, matrix, Jaccard), `phase0/embeddings.py` (task prefixes, hash cache, count check), experiment results. Notes: [docs/learning/0.2-embeddings.md](learning/0.2-embeddings.md) |
-| Docs: code-flow standard (applied to 0.0–0.2) | 2026-12-25 | [docs/learning/CODE_FLOW.md](learning/CODE_FLOW.md) single reference. "Code flow" sections added to the 0.1 and 0.2 notes. `CLAUDE.md` working agreement. |
-| 0.3 RAG pipeline built by hand | 2026-12-25 | `phase0/documents.py`, `chunking.py`, `retrieval.py`, `rag.py`, `chunking_experiment.py`; 5 fictional documents. Notes: [docs/learning/0.3-manual-rag.md](learning/0.3-manual-rag.md) |
-| 0.4 Limitations of RAG (**completes Phase 0**) | 2026-12-26 | `phase0/limitations.py`: 8 scenarios and `diagnose()`. Phase 0 recap in the notes: [docs/learning/0.4-rag-limitations.md](learning/0.4-rag-limitations.md). Added GLOSSARY.md and DECISIONS.md. |
-| 1.1 FastAPI foundation | 2026-12-26 | `app/`: app factory, `Settings`, JSON logging, request-context middleware, `GET /health`. Notes: [docs/learning/1.1-fastapi-foundation.md](learning/1.1-fastapi-foundation.md) |
+| 0.1 First LLM API call | 2026-12-20 | `phase0/config.py`, `phase0/llm_call.py` (Interactions API, streaming and non-streaming, timeout and retries). |
+| 0.2 Embeddings and cosine similarity | 2026-12-21 | `phase0/similarity.py` (cosine by hand and with NumPy, matrix, Jaccard), `phase0/embeddings.py` (task prefixes, hash cache, count check), experiment results. |
+| Docs: code-flow standard (applied to 0.0–0.2) | 2026-12-25 | Single code-flow reference and per-milestone code-flow sections. |
+| 0.3 RAG pipeline built by hand | 2026-12-25 | `phase0/documents.py`, `chunking.py`, `retrieval.py`, `rag.py`, `chunking_experiment.py`; 5 fictional documents. |
+| 0.4 Limitations of RAG (**completes Phase 0**) | 2026-12-26 | `phase0/limitations.py`: 8 scenarios and `diagnose()`. Added a glossary and DECISIONS.md. |
+| 1.1 FastAPI foundation | 2026-12-26 | `app/`: app factory, `Settings`, JSON logging, request-context middleware, `GET /health`. |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed when it is completed. **Pushing is on hold from 1.1** until repository visibility is decided.
 
@@ -57,8 +57,8 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 ## Known issues
 
 - ngrok not installed yet (needed in Phase 1.3).
-- Gemini free-tier quota is tight. Mitigations are recorded in the PROJECT_BRIEF addendum.
-- Free-tier limits (AI Studio, 2026-12-21): Flash-Lite 15 RPM / 250K TPM / **500 RPD**; Embedding 2: 100 RPM / 30K TPM / 1K RPD. Phase 4 must budget chat calls (see docs/learning/0.1 §8).
+- Gemini free-tier quota is tight. Mitigations are recorded in ADR-002 and the decision table below.
+- Free-tier limits (AI Studio, 2026-12-21): Flash-Lite 15 RPM / 250K TPM / **500 RPD**; Embedding 2: 100 RPM / 30K TPM / 1K RPD. Phase 4 must budget chat calls.
 - The default system instruction causes needless "I do not have details…" disclaimers. To revisit when prompts are designed for RAG (0.3).
 - Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. To be measured in Phase 3.
 - ~~Does a multi-text embedding call count as 1 request or N?~~ **Resolved 2026-12-25: per text** (the dashboard showed 10 after 8 + 2 texts). 1,000 RPD = 1,000 texts a day.

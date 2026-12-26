@@ -3,7 +3,7 @@
 Run from the project root:
     python -m phase0.embeddings_demo
 
-Each sentence is chosen to test one claim from docs/learning/0.2-embeddings.md.
+Each sentence is chosen to test one claim about embeddings.
 Embeddings are cached in .cache/, so re-running costs no API quota.
 """
 

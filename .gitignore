@@ -29,3 +29,10 @@ htmlcov/
 .idea/
 Thumbs.db
 .DS_Store
+
+# --- Personal notes: kept on this computer only ---
+CLAUDE.md
+docs/PROJECT_BRIEF.md
+docs/GLOSSARY.md
+docs/learning/
+docs/pdf/

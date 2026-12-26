@@ -8,6 +8,7 @@ A WhatsApp support assistant for a college helpdesk. It answers questions from t
 ## Documentation
 
 - [Progress tracker](docs/PROGRESS.md): milestones, test log, decisions
+- [Decision records](docs/DECISIONS.md): why the main technical choices were made
 
 ## Setup (Windows / PowerShell)
 

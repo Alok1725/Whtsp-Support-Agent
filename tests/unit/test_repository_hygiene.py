@@ -52,3 +52,20 @@ def test_env_example_template_is_tracked() -> None:
 @pytest.mark.unit
 def test_virtual_environment_is_ignored() -> None:
     assert is_git_ignored(".venv/")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "private_file",
+    [
+        "CLAUDE.md",
+        "docs/PROJECT_BRIEF.md",
+        "docs/GLOSSARY.md",
+        "docs/learning/any-note.md",
+        "docs/pdf/any-notes.pdf",
+    ],
+)
+def test_personal_notes_stay_local(private_file: str) -> None:
+    # `git check-ignore` also reports False for a file that is already tracked,
+    # so this fails if a note is ever force-added.
+    assert is_git_ignored(private_file), f"{private_file} must not be committed"
