@@ -14,16 +14,17 @@ _Last updated: 2026-12-26_
 | 0.3 RAG pipeline built by hand | 2026-12-25 | `phase0/documents.py`, `chunking.py`, `retrieval.py`, `rag.py`, `chunking_experiment.py`; 5 fictional documents. |
 | 0.4 Limitations of RAG (**completes Phase 0**) | 2026-12-26 | `phase0/limitations.py`: 8 scenarios and `diagnose()`. Added a glossary and DECISIONS.md. |
 | 1.1 FastAPI foundation | 2026-12-26 | `app/`: app factory, `Settings`, JSON logging, request-context middleware, `GET /health`. |
+| 1.2 Database foundation | 2026-12-26 | PostgreSQL 18 + pgvector 1.0.0 in Docker Compose, `documents` and `chunks` tables via Alembic, async connection pool, `GET /ready`, integration tests |
 
-Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed when it is completed. **Pushing is on hold from 1.1** until repository visibility is decided.
+Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 1, Milestone 1.2: PostgreSQL + pgvector foundation.** 1.1 is complete. Waiting for approval to start 1.2.
+**Phase 1, Milestone 1.3: WhatsApp webhook (mock adapter first).** 1.2 is complete. Waiting for approval to start 1.3.
 
 ## Pending
 
-- Phase 1: PostgreSQL + pgvector, WhatsApp webhook, connect RAG
+- Phase 1: WhatsApp webhook, connect RAG
 - Phase 2: LangGraph workflow, escalation, memory
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
 - Phase 4: Evaluation framework
@@ -53,6 +54,10 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | 2026-12-26 | `pytest -q tests/api tests/unit/core` (1.1, before implementation) | `ModuleNotFoundError: app` (expected TDD red step) |
 | 2026-12-26 | `python -m pytest -q` | 154 passed, 4 deselected |
 | 2026-12-26 | Real server (`uvicorn --factory --reload`), manual requests | `/health` 200, `/docs` 200, unknown path 404; fake query token absent from output |
+| 2026-12-26 | `python -m pytest -q` (1.2, before implementation) | Collection error `ModuleNotFoundError: app.database` (expected TDD red step) |
+| 2026-12-26 | `python -m pytest -q` | 179 passed, 4 deselected |
+| 2026-12-26 | `python -m pytest -m integration -q` | 10 passed (PostgreSQL 18, pgvector 1.0.0) |
+| 2026-12-26 | Real server, database stopped and restarted | `/ready` 200 → 503 → 200; `/health` 200 throughout |
 
 ## Known issues
 
@@ -87,3 +92,4 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | Chunks of 80 words with 20 overlap, K = 3 | 8/8 hit@3 on a small labelled set, with half the text of 200/40. To be re-tested in Phase 4. |
 | Embedding cache keyed by hash(model, dims, text) | 1K requests/day quota; keeps incompatible vector spaces from mixing |
 | App factory, `pydantic-settings`, standard-library JSON logging, Uvicorn access log off | See ADR-005 in DECISIONS.md |
+| pgvector inside PostgreSQL, async SQLAlchemy, Alembic, no vector index yet | See ADR-006 in DECISIONS.md |

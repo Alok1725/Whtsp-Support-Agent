@@ -27,3 +27,9 @@ Each record gives the context, the decision and its consequences. Smaller choice
 - **Decision:** `create_app(settings)` run with `--factory`; `pydantic-settings` with `APP_ENV` defaulting to production; JSON logs from the standard library; one pure ASGI middleware for request IDs, access logging and errors; Uvicorn's access log off.
 - **Alternatives:** a global app object; `os.environ` by hand; `structlog`; `@app.middleware("http")` with an exception handler.
 - **Consequences:** client IPs are not logged; exception messages are visible only in development.
+
+## ADR-006: PostgreSQL with pgvector, async access, migrations (2026-12-26)
+- **Context:** The app needs relational data (documents, later conversations and escalations), vector search and, in Phase 3, full-text search.
+- **Decision:** One PostgreSQL 18 database with pgvector in Docker; SQLAlchemy with asyncpg; Alembic migrations; no vector index yet.
+- **Alternatives:** a separate vector database; synchronous access; `create_all` instead of migrations; an HNSW index from the start.
+- **Consequences:** search is exact and linear in the number of chunks; an index is added only if measured latency requires it. The embedding column is fixed at 768 dimensions.

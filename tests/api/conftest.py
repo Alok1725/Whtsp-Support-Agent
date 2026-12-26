@@ -21,7 +21,9 @@ def make_app(log_stream: io.StringIO):
     """Build an app for the given environment and send its logs to `log_stream`."""
 
     def build(app_env: str = "test") -> FastAPI:
-        app = create_app(Settings(_env_file=None, app_env=app_env, log_level="INFO"))
+        app = create_app(
+            Settings(_env_file=None, app_env=app_env, log_level="INFO", postgres_password=None)
+        )
         configure_logging("INFO", stream=log_stream)
         return app
 

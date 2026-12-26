@@ -1,0 +1,52 @@
+"""The tables, as SQLAlchemy models.
+
+A change here needs a new migration in `migrations/versions/`; a test
+(`alembic check`) fails when the two disagree.
+"""
+
+from datetime import datetime
+
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, MetaData, Text, UniqueConstraint, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+# A vector column has a fixed size, and it must match the embedding model's output.
+EMBEDDING_DIMENSIONS = 768
+
+
+class Base(DeclarativeBase):
+    # Predictable constraint names, so later migrations can refer to them.
+    metadata = MetaData(
+        naming_convention={
+            "pk": "pk_%(table_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        }
+    )
+
+
+class Document(Base):
+    __tablename__ = "documents"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    source_key: Mapped[str] = mapped_column(Text, unique=True)  # e.g. "hostel_rules"
+    title: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    chunks: Mapped[list["Chunk"]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
+
+
+class Chunk(Base):
+    __tablename__ = "chunks"
+    # Its index also serves lookups by document_id, the leading column.
+    __table_args__ = (UniqueConstraint("document_id", "chunk_index"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("documents.id", ondelete="CASCADE")
+    )
+    chunk_index: Mapped[int]
+    content: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    # Vectors from different models cannot be compared, so record which made it.
+    embedding_model: Mapped[str] = mapped_column(Text)

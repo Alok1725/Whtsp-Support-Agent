@@ -1,0 +1,68 @@
+"""A throwaway test database in the Docker PostgreSQL, built by the migrations.
+
+Skips when the database isn't running. A wrong password is a failure, not a skip.
+"""
+
+import asyncio
+from collections.abc import AsyncIterator
+
+import asyncpg
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import URL
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from app.core.config import Settings
+
+
+@pytest.fixture(scope="session")
+def test_settings() -> Settings:
+    settings = Settings()
+    if settings.postgres_password is None:
+        pytest.skip("POSTGRES_PASSWORD is not set")
+    # Always a separate database: the tests drop and recreate it.
+    return settings.model_copy(update={"postgres_db": f"{settings.postgres_db}_test"})
+
+
+async def recreate_database(url: URL) -> None:
+    connection = await asyncpg.connect(
+        host=url.host, port=url.port, user=url.username, password=url.password,
+        database="postgres", timeout=3,
+    )
+    try:
+        await connection.execute(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)')
+        await connection.execute(f'CREATE DATABASE "{url.database}"')
+    finally:
+        await connection.close()
+
+
+@pytest.fixture(scope="session")
+def alembic_config(test_settings: Settings) -> Config:
+    """Point Alembic at the test database and migrate it to the latest version."""
+    try:
+        asyncio.run(recreate_database(test_settings.database_url))
+    except (OSError, TimeoutError) as error:
+        pytest.skip(f"PostgreSQL is not reachable ({type(error).__name__}): docker compose up -d")
+    config = Config("alembic.ini")
+    config.attributes["url"] = test_settings.database_url
+    command.upgrade(config, "head")
+    return config
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture
+async def session(alembic_config: Config) -> AsyncIterator[AsyncSession]:
+    """A session whose changes are all rolled back after the test."""
+    engine = create_async_engine(alembic_config.attributes["url"], poolclass=NullPool)
+    async with engine.connect() as connection:
+        transaction = await connection.begin()
+        async with AsyncSession(connection, join_transaction_mode="create_savepoint") as db:
+            yield db
+        await transaction.rollback()
+    await engine.dispose()

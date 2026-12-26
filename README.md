@@ -2,7 +2,7 @@
 
 A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with hybrid search (pgvector + PostgreSQL full-text search, fused with Reciprocal Rank Fusion). It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
 
-> **Status:** early development. Phase 0 (fundamentals) is complete; Phase 1 has a web server with a health check, not yet connected to the RAG pipeline. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status:** early development. Phase 0 (fundamentals) is complete; Phase 1 has a web server and a PostgreSQL + pgvector schema, not yet connected to the RAG pipeline. See [docs/PROGRESS.md](docs/PROGRESS.md).
 > This README grows as each feature is actually built and tested.
 
 ## Documentation
@@ -39,20 +39,23 @@ python -m phase0.limitations           # reproduce and diagnose RAG failures (8 
 
 The documents in `data/college_docs/` are fictional.
 
-## Run the web server
+## Run the database and web server
 
-Add `APP_ENV=development` to `.env`, then:
+In `.env`, set `APP_ENV=development` and a `POSTGRES_PASSWORD` of your choice. With Docker Desktop running:
 
 ```powershell
+docker compose up -d --wait
+python -m alembic upgrade head
 python -m uvicorn --factory app.main:create_app --reload --reload-dir app
 ```
 
-`http://127.0.0.1:8000/health` returns `{"status":"ok"}`; `/docs` is available in development only.
+`http://127.0.0.1:8000/health` returns `{"status":"ok"}`; `/ready` also checks the database; `/docs` is available in development only.
 
 ## Running tests
 
 ```powershell
 python -m pytest                          # default: everything except live-API and eval tests
+python -m pytest -m integration            # needs the database running
 python -m pytest -m unit                  # unit tests only
 python -m pytest -m "security and not live"  # security tests only
 python -m pytest -m live                  # real external API calls (consumes quota)
