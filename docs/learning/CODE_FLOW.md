@@ -1,6 +1,6 @@
 # CODE_FLOW: Single Reference for How the Whole System Runs
 
-_Living document, updated every milestone. Last updated: 2026-12-25 (covers Milestones 0.0–0.3)._
+_Living document, updated every milestone. Last updated: 2026-12-26 (covers Milestones 0.0–0.4)._
 _Every trace below was checked against our code and the installed library source (`google-genai` 3.12.0, `python-dotenv` 1.2.4)._
 
 ---
@@ -26,7 +26,7 @@ _Every trace below was checked against our code and the installed library source
 | Stage | What exists | Precise technique name |
 |---|---|---|
 | 0.1–0.2 | An LLM caller and an embedding and similarity toolkit. No RAG yet, only its two building blocks: a *generator* (LLM) and a *dense retriever primitive* (embeddings + cosine). | LLM inference over an HTTP API; **bi-encoder dense embeddings** (each text encoded independently), Matryoshka-truncated to 768 dimensions, compared with cosine similarity on unit vectors |
-| **0.3 (now)** | Documents → chunks → embeddings → top-K → prompt → answer | **Naive (vanilla) RAG**, also called retrieve-then-generate: dense retrieval only, **exact brute-force k-NN** in NumPy, fixed-size chunking with overlap (80 words / 20), **single-shot** (one retrieval, one generation), top-K chunks placed into the prompt |
+| **0.3–0.4 (now)** | Documents → chunks → embeddings → top-K → prompt → answer | **Naive (vanilla) RAG**, also called retrieve-then-generate: dense retrieval only, **exact brute-force k-NN** in NumPy, fixed-size chunking with overlap (80 words / 20), **single-shot** (one retrieval, one generation), top-K chunks placed into the prompt |
 | Phase 1 | The same pipeline behind a FastAPI webhook, with vectors in PostgreSQL + pgvector | Naive RAG served as an API, with a database-backed vector store |
 | Phase 2 | LangGraph workflow: validate → classify → retrieve → generate → validate grounding → answer **or** escalate | **Workflow-orchestrated ("agentic") RAG with grounding validation and human-in-the-loop fallback**. "Agentic" here means a stateful graph with conditional routing, *not* an autonomous agent choosing its own tools. |
 | Phase 3 | Vector search + PostgreSQL full-text search, fused | **Hybrid RAG**: dense (pgvector) + lexical/sparse (PostgreSQL `tsvector`/`ts_rank`) retrieval, fused with **Reciprocal Rank Fusion** |
@@ -105,6 +105,7 @@ rag.py ──► documents.py                     load files
    │  └──► config.py                        settings
    ▲
 chunking_experiment.py                      reuses everything except the chat call
+limitations.py                              reuses everything; adds diagnose()
 ```
 
 **Rules this structure follows:**
@@ -342,14 +343,34 @@ chunking_experiment.py                      reuses everything except the chat ca
 
 ---
 
-## 7. Entry point D: `python -m pytest` and how the fakes plug in
+## 7. Entry point D: `python -m phase0.limitations` (Milestone 0.4)
+
+```
+[1] main()                                                              phase0/limitations.py
+ ├─[2] settings → client → EmbeddingCache → load_documents              (same as C[2]–[5])
+ ├─[3] prepare(scenario) × 8, one after another (the cache file has a single writer)
+ │     ├─ use_rag=False → build_request(question, CARELESS_INSTRUCTION)
+ │     └─ otherwise    → chunk_documents → build_index → retrieve → build_prompt → build_request
+ │     └─► tuple(documents, chunks, retrieved, request)       ── back to [1]
+ ├─[4] ThreadPoolExecutor(4).map(generate, ...)  → 8 × POST /v1/interactions, 4 at a time
+ │     └─► list[LLMResult] in the original order              ── back to [1]
+ └─[5] diagnose(answer, abstained, facts, evidence, documents, chunks, retrieved) × 8
+       looks for the evidence in: documents → chunks → retrieved chunks
+       └─► Stage: the EARLIEST place where it was lost        ── back to [1], printed
+```
+
+**Cost:** 8 chat requests, about 3.5 s in total once embeddings are cached. `diagnose()` is O(evidence strings × text length): microseconds.
+
+---
+
+## 8. Entry point E: `python -m pytest` and how the fakes plug in
 
 ```
 pytest
  ├─ reads pyproject.toml → testpaths=tests, pythonpath=., addopts -m "not live and not eval"
  ├─ collection: imports every tests/**/test_*.py
  │     (imports phase0.* modules → a missing module = collection ERROR, our TDD "red")
- ├─ marker filter: 110 selected, 4 live tests deselected
+ ├─ marker filter: 128 selected, 4 live tests deselected
  └─ for each test: inject fixtures (e.g. tmp_path = fresh temporary folder) → run → assert
 
 Example: test_cached_texts_are_not_sent_again
@@ -368,7 +389,7 @@ Example: test_cached_texts_are_not_sent_again
 
 ---
 
-## 8. Debugging map: symptom → layer → where to fix
+## 9. Debugging map: symptom → layer → where to fix
 
 | Symptom | Layer | Where to look | Likely cause / fix |
 |---|---|---|---|
@@ -384,6 +405,9 @@ Example: test_cached_texts_are_not_sent_again
 | Odd similarities after changing model or prefix | Data | `format_*`, `EmbeddingCache._key` | Mixed prefixes (similarity vs query/document). The cache key includes model and dimensions, so old vectors are never mixed in. Delete `.cache/` to start fresh. |
 | Different answer wording every run | Concept | — | Non-determinism. Tests check structure, not exact strings. |
 | RAG: wrong answer or "could not find this" | Retrieval or generation | Print `RagAnswer.retrieved` **first** | Evidence missing from the chunks → chunk size, overlap, K. Evidence present → prompt or model. |
+| RAG: "not found", but the documents have it (false abstention) | Usually retrieval | `limitations.diagnose`, then `retrieve` with a large K to see the evidence's rank | The question matched the topic, not the answer. Improve the ranking before raising K. |
+| RAG: the answer is right but incomplete | Retrieval | Same | The evidence is spread over more chunks than K |
+| RAG: correct citation, wrong fact | Source | `data/college_docs/` | Outdated document. No code change fixes it. |
 | RAG: evidence in no single chunk | Chunking | `chunking.chunk_document` | A boundary cut the sentence. Raise the overlap or change strategy. |
 | RAG: a citation doesn't support the answer | Generation / chunking | Compare the answer with the chunk text | A chunk that lost its heading, or a wrong claim by the model |
 | `ValueError: Index mismatch` | Retrieval | `VectorIndex.__post_init__` | Chunks and vectors built from different inputs |
@@ -403,9 +427,10 @@ So one `except errors.APIError` does **not** cover both. Phase 1's provider adap
 
 ---
 
-## 9. Changelog of this reference
+## 10. Changelog of this reference
 
 | Date | Milestone | Added |
 |---|---|---|
 | 2026-12-25 | 0.0–0.2 (written retroactively) | Technique identity map, runtime layers, dependency graph, traces A–C, cost tables, debugging map |
 | 2026-12-25 | 0.3 | RAG trace (§6), 0.3 module diagram, RAG rows in the debugging map, measured retry and exception behaviour. **Correction:** the SDK calls API version `v1`, not `v1beta`. |
+| 2026-12-26 | 0.4 | Limitations trace (§7), three rows in the debugging map |
