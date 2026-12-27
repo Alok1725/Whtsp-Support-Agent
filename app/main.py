@@ -19,12 +19,12 @@ from app.database.engine import create_database_engine
 from app.llm.base import LanguageModel
 from app.llm.gemini import Gemini
 from app.messaging import Channel, MessageSender, MockSender
-from app.rag.answering import RagAnswerer
+from app.rag.retrieval import Retriever
 from app.services.inbox import Inbox
-from app.services.replies import Responder
 from app.telegram.client import TelegramClient
 from app.telegram.poller import poll_forever
 from app.whatsapp.meta import MetaWhatsAppClient
+from app.workflow.graph import Workflow
 
 logger = logging.getLogger(__name__)
 
@@ -119,8 +119,8 @@ def create_app(settings: Settings | None = None, *, llm: LanguageModel | None = 
     app.state.inbox = None
     if app.state.engine is not None and senders:
         sessions = async_sessionmaker(app.state.engine, expire_on_commit=False)
-        answerer = RagAnswerer(sessions, app.state.llm) if app.state.llm else None
-        app.state.inbox = Inbox(sessions, senders, Responder(answerer))
+        retriever = Retriever(sessions, app.state.llm) if app.state.llm else None
+        app.state.inbox = Inbox(sessions, senders, Workflow(app.state.llm, retriever))
     app.add_middleware(
         RequestContextMiddleware,
         log_exception_messages=settings.app_env == "development",

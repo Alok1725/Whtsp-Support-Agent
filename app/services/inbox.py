@@ -26,8 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.models import AnswerRecord, InboundMessage, MessageDelivery
 from app.messaging import Channel, Incoming, MessageSender, Recipient, SendError
-from app.rag.answering import Answer
-from app.services.replies import Responder
+from app.services.replies import Answer, Responder
 from app.whatsapp.payload import StatusUpdate
 
 logger = logging.getLogger(__name__)
@@ -166,7 +165,7 @@ class Inbox:
         try:
             reply = await self._responder.reply(message.message_type, message.body)
             if reply is not None:
-                result = {"status": "answered", "reply_text": reply.text}
+                result = {"status": "answered", "reply_text": reply.text, "intent": reply.intent}
                 if reply.failure:
                     result |= _failed(reply.failure.reason, reply.failure.code)
                 result["reply_message_id"] = await self._senders[message.channel].send_text(
@@ -189,7 +188,7 @@ class Inbox:
                 update(InboundMessage).where(InboundMessage.id == message_id).values(**result)
             )
             if reply is not None and reply.answer is not None:
-                session.add(_record(message_id, reply.answer))
+                session.add(_record(message_id, reply.answer, reply.duration_ms))
         # Our own ID: the channels' message IDs contain a phone number or chat ID.
         logger.info(
             "message_processed",
@@ -216,11 +215,11 @@ def _failed(reason: str, code: int | None = None) -> dict[str, Any]:
     return {"status": "failed", "failure_reason": reason, "failure_code": code}
 
 
-def _record(message_id: int, answer: Answer) -> AnswerRecord:
+def _record(message_id: int, answer: Answer, duration_ms: int) -> AnswerRecord:
     return AnswerRecord(
         inbound_message_id=message_id,
         found=answer.found,
-        raw_text=answer.raw_text,
+        raw_text=answer.generation.text,
         passages=[
             {
                 "source": passage.source_key,
@@ -233,5 +232,5 @@ def _record(message_id: int, answer: Answer) -> AnswerRecord:
         input_tokens=answer.generation.input_tokens,
         output_tokens=answer.generation.output_tokens,
         thought_tokens=answer.generation.thought_tokens,
-        duration_ms=answer.duration_ms,
+        duration_ms=duration_ms,
     )

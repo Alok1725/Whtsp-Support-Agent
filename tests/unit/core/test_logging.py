@@ -57,3 +57,10 @@ def test_uvicorn_access_log_is_switched_off(restore_logging) -> None:
     logging.getLogger("uvicorn.access").addHandler(logging.StreamHandler(io.StringIO()))
     configure_logging("INFO", stream=io.StringIO())
     assert not logging.getLogger("uvicorn.access").hasHandlers()
+
+
+@pytest.mark.security
+@pytest.mark.parametrize("name", ["httpx2", "httpcore2", "httpx", "httpcore"])
+def test_http_clients_do_not_log_urls(name: str, restore_logging) -> None:
+    configure_logging("DEBUG", stream=io.StringIO())
+    assert not logging.getLogger(name).isEnabledFor(logging.INFO)

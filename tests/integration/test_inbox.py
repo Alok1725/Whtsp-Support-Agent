@@ -14,16 +14,15 @@ from app.database.models import AnswerRecord, InboundMessage, MessageDelivery
 from app.main import create_app
 from app.messaging import MockSender, SendError
 from app.services.inbox import Inbox
-from app.llm.base import Generation, LLMError
-from app.rag.answering import Answer
+from app.llm.base import LLMError
 from app.rag.documents import SourceDocument
 from app.rag.ingestion import ingest
-from app.rag.retrieval import Passage
-from app.services.replies import TEXT_ONLY_NOTICE, UNAVAILABLE, Responder
+from app.services.replies import TEXT_ONLY_NOTICE, UNAVAILABLE
 from app.telegram.updates import parse_updates
 from app.whatsapp.payload import IncomingMessage, StatusUpdate
 from app.whatsapp.signature import sign
-from tests.fakes import FakeLLM
+from app.workflow.graph import Workflow
+from tests.fakes import FakeLLM, FakeRetriever
 from tests.payloads import (
     MESSAGE_ID,
     PHONE,
@@ -43,21 +42,11 @@ pytestmark = pytest.mark.integration
 REPLY = "They close at 10 PM.\n\nSource: Hostel Rules"
 
 
-class FakeAnswerer:
-    def __init__(self, error: Exception | None = None) -> None:
-        self.error = error
-
-    async def answer(self, question: str) -> Answer:
-        if self.error:
-            raise self.error
-        return Answer(found=True, text="They close at 10 PM.", sources=["Hostel Rules"],
-                      passages=[Passage("hostel_rules", "Hostel Rules", 2, "text", 0.81)],
-                      raw_text="They close at 10 PM. [S1]",
-                      generation=Generation("They close at 10 PM. [S1]", 100, 10, 5),
-                      chat_model="fake-chat", duration_ms=1234)
+def workflow(error: Exception | None = None) -> Workflow:
+    return Workflow(FakeLLM("They close at 10 PM. [S1]"), FakeRetriever(error))
 
 
-def incoming(content: str = "Hello", **changes) -> IncomingMessage:
+def incoming(content: str = "When?", **changes) -> IncomingMessage:
     return IncomingMessage.model_validate(text_message(content, **changes))
 
 
@@ -77,7 +66,7 @@ def whatsapp() -> MockSender:
 
 @pytest.fixture
 def inbox(sessions, whatsapp) -> Inbox:
-    return Inbox(sessions, {"whatsapp": whatsapp}, Responder(FakeAnswerer()))
+    return Inbox(sessions, {"whatsapp": whatsapp}, workflow())
 
 
 async def rows(sessions) -> list[InboundMessage]:
@@ -140,7 +129,7 @@ async def test_a_failed_send_is_recorded_and_does_not_stop_the_rest(sessions) ->
                 raise ConnectionError("network down")
             return await super().send_text(*args, **kwargs)
 
-    inbox = Inbox(sessions, {"whatsapp": FailsOnce()}, Responder(FakeAnswerer()))
+    inbox = Inbox(sessions, {"whatsapp": FailsOnce()}, workflow())
     await inbox.process_all(await inbox.store("whatsapp", [incoming(id="1"), incoming(id="2")]))
     assert [row.status for row in await rows(sessions)] == ["failed", "answered"]
 
@@ -198,7 +187,7 @@ async def test_metas_reason_for_a_refusal_is_recorded(sessions) -> None:
         async def send_text(self, *args, **kwargs) -> str:
             raise SendError("Token expired.", code=190)
 
-    inbox = Inbox(sessions, {"whatsapp": Refuses()}, Responder(FakeAnswerer()))
+    inbox = Inbox(sessions, {"whatsapp": Refuses()}, workflow())
     await inbox.process_all(await inbox.store("whatsapp", [incoming()]))
     [row] = await rows(sessions)
     assert (row.status, row.failure_code, row.failure_reason) == ("failed", 190, "Token expired.")
@@ -263,9 +252,9 @@ async def test_simultaneous_statuses_do_not_overwrite_a_later_one(sessions, inbo
 @pytest.mark.anyio
 async def test_each_channel_is_answered_by_its_own_sender(sessions) -> None:
     whatsapp, telegram = MockSender(), MockSender()
-    inbox = Inbox(sessions, {"whatsapp": whatsapp, "telegram": telegram}, Responder(FakeAnswerer()))
+    inbox = Inbox(sessions, {"whatsapp": whatsapp, "telegram": telegram}, workflow())
     ids = await inbox.store("whatsapp", [incoming()])
-    ids += await inbox.store("telegram", parse_updates([update_message("Hi")]).messages)
+    ids += await inbox.store("telegram", parse_updates([update_message("When?")]).messages)
     await inbox.process_all(ids)
     assert [sent.reply_to for sent in whatsapp.sent] == [MESSAGE_ID]
     assert [(sent.reply_to, sent.recipient.user_id) for sent in telegram.sent] == [
@@ -306,9 +295,19 @@ async def test_how_an_answer_was_made_is_recorded(sessions, inbox) -> None:
     [record] = await answers(sessions)
     assert (record.inbound_message_id, record.found, record.raw_text) == (
         inbound_id, True, "They close at 10 PM. [S1]")
-    assert record.passages == [{"source": "hostel_rules", "chunk": 2, "score": 0.81}]
-    assert (record.chat_model, record.input_tokens, record.output_tokens, record.thought_tokens,
-            record.duration_ms) == ("fake-chat", 100, 10, 5, 1234)
+    assert record.passages == [{"source": "hostel_rules", "chunk": 2, "score": 0.81},
+                               {"source": "fee_structure", "chunk": 0, "score": 0.6}]
+    assert (record.chat_model, record.input_tokens, record.output_tokens, record.thought_tokens) == (
+        "fake-chat", 100, 10, 5)
+    assert record.duration_ms >= 0
+
+
+@pytest.mark.anyio
+async def test_the_intent_is_stored_with_the_message(sessions, inbox) -> None:
+    ids = await inbox.store("whatsapp", [incoming("When?", id="1"), incoming("Hello", id="2"),
+                                         incoming("talk to a human", id="3"), incoming("/start", id="4")])
+    await inbox.process_all(ids)
+    assert [row.intent for row in await rows(sessions)] == ["question", "greeting", "human_request", None]
 
 
 @pytest.mark.anyio
@@ -319,12 +318,13 @@ async def test_a_reply_without_the_llm_records_no_answer(sessions, inbox) -> Non
 
 @pytest.mark.anyio
 async def test_if_the_llm_fails_the_user_is_told_and_the_message_marked_failed(sessions, whatsapp) -> None:
-    responder = Responder(FakeAnswerer(LLMError("Gemini chat failed (HTTP 429).", code=429)))
+    responder = workflow(LLMError("Gemini embedding failed (HTTP 429).", code=429))
     inbox = Inbox(sessions, {"whatsapp": whatsapp}, responder)
     await inbox.process_all(await inbox.store("whatsapp", [incoming()]))
     assert [sent.text for sent in whatsapp.sent] == [UNAVAILABLE]
     [row] = await rows(sessions)
     assert (row.status, row.failure_code, row.reply_text) == ("failed", 429, UNAVAILABLE)
+    assert row.intent == "question"
     assert row.reply_message_id is not None
 
 
@@ -334,7 +334,7 @@ async def test_an_answer_that_could_not_be_sent_is_kept(sessions) -> None:
         async def send_text(self, *args, **kwargs) -> str:
             raise SendError("blocked", code=403)
 
-    inbox = Inbox(sessions, {"whatsapp": Refuses()}, Responder(FakeAnswerer()))
+    inbox = Inbox(sessions, {"whatsapp": Refuses()}, workflow())
     await inbox.process_all(await inbox.store("whatsapp", [incoming()]))
     [row] = await rows(sessions)
     assert (row.status, row.failure_code, row.reply_text, row.reply_message_id) == ("failed", 403, REPLY, None)

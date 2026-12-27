@@ -63,8 +63,9 @@ def configure_logging(level: str, stream: TextIO | None = None) -> None:
         logger.handlers.clear()
         logger.propagate = True
 
-    # The HTTP client logs full URLs, and Telegram's contain the bot token.
-    for name in ("httpx2", "httpcore2"):
+    # HTTP clients log full URLs, and Telegram's contain the bot token. We use
+    # httpx2; LangGraph brings httpx.
+    for name in ("httpx2", "httpcore2", "httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
     # Switch Uvicorn's access log off: it prints the query string, which can hold

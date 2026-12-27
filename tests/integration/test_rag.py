@@ -9,10 +9,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.database.models import Chunk, Document
 from app.llm.base import LLMError
-from app.rag.answering import KnowledgeBaseEmpty, RagAnswerer
 from app.rag.documents import SourceDocument
 from app.rag.ingestion import ingest
-from app.rag.retrieval import search
+from app.rag.retrieval import KnowledgeBaseEmpty, Retriever, search
+from app.workflow.graph import Workflow
 from phase0.chunking import Chunk as Phase0Chunk
 from phase0.retrieval import VectorIndex, rank_chunks
 from tests.fakes import FakeLLM, word_vector
@@ -114,18 +114,15 @@ async def test_vectors_of_another_model_are_never_compared(sessions) -> None:
 async def test_the_best_passage_reaches_the_prompt_and_the_answer(sessions) -> None:
     await ingest(sessions, FakeLLM(), [HOSTEL, FEES])
     llm = FakeLLM("They close at 10 PM. [S1]")
-    answer = await RagAnswerer(sessions, llm).answer("When do the hostel gates close?")
-    assert (answer.found, answer.text, answer.sources) == (True, "They close at 10 PM.", ["Hostel Rules"])
-    assert [passage.source_key for passage in answer.passages] == ["hostel_rules", "fee_structure"]
+    reply = await Workflow(llm, Retriever(sessions, llm)).reply("text", "When do the hostel gates close?")
+    assert reply.text == "They close at 10 PM.\n\nSource: Hostel Rules"
+    assert [passage.source_key for passage in reply.answer.passages] == ["hostel_rules", "fee_structure"]
     assert HOSTEL.text in llm.prompts[0]
-    assert (answer.raw_text, answer.chat_model) == ("They close at 10 PM. [S1]", "fake-chat")
 
 
-async def test_without_documents_no_answer_is_generated(sessions) -> None:
-    llm = FakeLLM()
+async def test_without_documents_nothing_can_be_found(sessions) -> None:
     with pytest.raises(KnowledgeBaseEmpty):
-        await RagAnswerer(sessions, llm).answer("When?")
-    assert llm.prompts == []
+        await Retriever(sessions, FakeLLM()).find("When?")
 
 
 async def test_no_database_connection_is_held_while_the_llm_works(sessions) -> None:
@@ -143,5 +140,6 @@ async def test_no_database_connection_is_held_while_the_llm_works(sessions) -> N
             seen.append(pool.checkedout())
             return await super().generate(system_instruction, prompt)
 
-    await RagAnswerer(sessions, Watching()).answer("hostel")
+    llm = Watching()
+    await Workflow(llm, Retriever(sessions, llm)).reply("text", "hostel")
     assert seen == [0, 0]

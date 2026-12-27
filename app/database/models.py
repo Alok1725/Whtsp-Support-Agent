@@ -96,6 +96,7 @@ class InboundMessage(Base):
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     status: Mapped[str] = mapped_column(Text, server_default="received")
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    intent: Mapped[str | None] = mapped_column(Text)  # See workflow/intent.py.
     reply_text: Mapped[str | None] = mapped_column(Text)
     reply_message_id: Mapped[str | None] = mapped_column(Text)
     # Why sending failed. The code is missing if the channel didn't give one.

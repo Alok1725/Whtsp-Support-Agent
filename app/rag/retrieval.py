@@ -9,9 +9,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.models import Chunk, Document
+from app.llm.base import LanguageModel
+
+TOP_K = 3
+
+
+class KnowledgeBaseEmpty(Exception):
+    """No chunks for this embedding model. Run `python -m scripts.ingest`."""
 
 
 @dataclass(frozen=True)
@@ -37,3 +44,19 @@ async def search(
         .limit(limit)
     )
     return [Passage(key, title, index, text, 1 - dist) for key, title, index, text, dist in rows]
+
+
+class Retriever:
+    def __init__(self, sessions: async_sessionmaker[AsyncSession], llm: LanguageModel) -> None:
+        self._sessions = sessions
+        self._llm = llm
+
+    async def find(self, question: str) -> list[Passage]:
+        """Raises LLMError or KnowledgeBaseEmpty."""
+        # Before opening a session: this call is slow and needs no connection.
+        vector = await self._llm.embed_query(question)
+        async with self._sessions() as session:
+            passages = await search(session, vector, model=self._llm.embedding_model, limit=TOP_K)
+        if not passages:
+            raise KnowledgeBaseEmpty("There are no ingested documents to answer from.")
+        return passages

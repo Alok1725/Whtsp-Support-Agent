@@ -1,4 +1,4 @@
-"""A language model without a network: word-overlap embeddings, scripted answers."""
+"""A language model and a retriever without a network or database."""
 
 import re
 from collections.abc import Sequence
@@ -6,6 +6,7 @@ from zlib import crc32
 
 from app.database.models import EMBEDDING_DIMENSIONS
 from app.llm.base import Generation, LLMError
+from app.rag.retrieval import Passage
 
 FILLER = {"the", "a", "is", "at", "when", "do", "does", "what", "of", "for", "and", "on", "to", "in"}
 
@@ -51,3 +52,19 @@ class FakeLLM:
 
     async def close(self) -> None:
         self.closed = True
+
+
+PASSAGES = [Passage("hostel_rules", "Hostel Rules", 2, "Gates close at 10 PM.", 0.81),
+            Passage("fee_structure", "Fee Structure", 0, "Fees are due in July.", 0.6)]
+
+
+class FakeRetriever:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.questions: list[str] = []
+
+    async def find(self, question: str) -> list[Passage]:
+        self.questions.append(question)
+        if self.error:
+            raise self.error
+        return PASSAGES

@@ -19,16 +19,17 @@ _Last updated: 2026-12-27_
 | 1.3 part B: real sender | 2026-12-27 | `MetaWhatsAppClient` with safe retries, delivery statuses, stored error codes, mock refused in production. Real messages arrive; **delivery of replies is blocked by Meta** (see Known issues) |
 | 1.3 part C: Telegram channel | 2026-12-27 | Long polling, one shared inbox for both channels, `app/messaging.py`. **Replies work on a real phone** |
 | 1.4 RAG connected (**completes Phase 1**) | 2026-12-27 | `app/llm/` (Gemini adapter), `app/rag/` (ingestion, search, prompt, answering), `scripts/ingest.py`, `answers` table. Same top 3 as Phase 0 on all 8 labelled questions |
+| 2.1 LangGraph workflow | 2026-12-27 | `app/workflow/`: typed state, 7 nodes, conditional routing, rule-based intents, one error handler. LangSmith tracing switched off in code |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-Phase 1 is complete: the bot answers questions from the college documents on Telegram. Next is Phase 2 (LangGraph workflow, escalation, memory).
+**Phase 2: workflow, escalation, memory.** 2.1 is complete. Planned: 2.2 answer validation, 2.3 human escalation, 2.4 conversation memory.
 
 ## Pending
 
-- Phase 2: LangGraph workflow, escalation, memory
+- Phase 2: answer validation (2.2), human escalation (2.3), conversation memory (2.4)
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
 - Phase 4: Evaluation framework
 - Phase 5: Security and guardrails
@@ -79,6 +80,11 @@ Phase 1 is complete: the bot answers questions from the college documents on Tel
 | 2026-12-27 | PostgreSQL search against Phase 0's NumPy ranking, real vectors | Same top 3 for 8 of 8 questions; evidence in the top 3 for 8 of 8 |
 | 2026-12-27 | Real server and Gemini, `scripts.simulate_webhook` | 8 messages reached the LLM: 5 answered with the right source, 3 correctly "not found" (one an injection attempt); 1.7–2.5 s each; no private data in the logs |
 | 2026-12-27 | Real phone with Telegram and Gemini | 4 of 4 correct: 2 answered with the right source, 2 correctly "not found"; about 2 s from receiving to sent; no private data in the logs |
+| 2026-12-27 | `python -m pytest -q` (2.1, before implementation) | 4 collection errors (expected TDD red step) |
+| 2026-12-27 | `python -m pytest -q` | 465 passed, 4 deselected |
+| 2026-12-27 | Five faults put into the workflow on purpose | 4 caught. The tracing test missed its fault; corrected, now caught |
+| 2026-12-27 | Real server and Gemini, `scripts.simulate_webhook` messages | 13 messages: 6 answered without Gemini in 1–6 ms; 7 questions: 4 correct answers, 3 correct "not found"; no private data in the logs |
+| 2026-12-27 | Real phone with Telegram | 5 of 5 correct: greeting, question, request for a human, thanks, off-topic question; no private data in the logs |
 
 ## Known issues
 
@@ -87,7 +93,11 @@ Phase 1 is complete: the bot answers questions from the college documents on Tel
 - Anyone who finds the Telegram bot can use it, and so spend the daily LLM quota. Rate limiting is planned for Phase 5.
 - A broad question can get an incomplete answer that doesn't say what is missing (seen in 1.4: four topics asked, two answered, K = 3).
 - The model doesn't always respect "at most three sentences". Only the limit of 500 output tokens is enforced; a cut-off answer is sent as it is, with a warning in the log.
-- Citations show what the model claims to have used. Nothing checks yet that the source supports the answer (Phase 2).
+- Citations show what the model claims to have used. Nothing checks yet that the source supports the answer (2.2).
+- The model sometimes gives a correct answer without any citation (1 of 4 answers in the 2.1 test), so no source is shown (2.2).
+- "I want a human" is recognised and answered honestly, but nobody is informed yet (2.3).
+- 2 of 9 questions took about 6.2 s instead of 1.4-2.5 s. The cause is unknown; the time per step isn't recorded yet.
+- Intents are recognised by English rules. Everything else counts as a question.
 - Not yet seen with the real Meta: duplicate or out-of-order deliveries. Tests cover both.
 - Meta's temporary access token expires within hours. Longer use needs a system user token.
 - `failed` messages are not retried automatically, and recovery runs only at startup.
@@ -124,3 +134,4 @@ Phase 1 is complete: the bot answers questions from the college documents on Tel
 | Retry a send only when nothing can have been sent; delivery statuses only move forward | See ADR-008 in DECISIONS.md |
 | Telegram as a second channel, by long polling, sharing one inbox | See ADR-009 in DECISIONS.md |
 | Documents ingested by command, skipped by hash; every answer recorded; outages never reported as "not found" | See ADR-010 in DECISIONS.md |
+| LangGraph for the steps from message to reply; intents by rules; delivery stays in the inbox | See ADR-011 in DECISIONS.md |

@@ -2,8 +2,23 @@
 
 A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with hybrid search (pgvector + PostgreSQL full-text search, fused with Reciprocal Rank Fusion). It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
 
-> **Status:** early development. Phases 0 (fundamentals) and 1 (backend) are complete. The bot answers questions from the documents with vector search in PostgreSQL and names its source, or says that it could not find the answer. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. Hybrid search, grounding checks and escalation to a human are planned, not built. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status:** early development. Phases 0 (fundamentals) and 1 (backend) are complete, and Phase 2 (workflow) has begun. The bot answers questions from the documents with vector search in PostgreSQL and names its source, or says that it could not find the answer. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. Hybrid search, grounding checks and escalation to a human are planned, not built. See [docs/PROGRESS.md](docs/PROGRESS.md).
 > This README grows as each feature is actually built and tested.
+
+## How a message is answered
+
+A [LangGraph](https://github.com/langchain-ai/langgraph) workflow decides what to say (`app/workflow/graph.py`):
+
+```mermaid
+graph LR
+    message --> validate
+    validate -->|/start, sticker, too long| fixed[fixed reply]
+    validate --> classify
+    classify -->|greeting, thanks, wants a human| fixed
+    classify -->|question| retrieve --> prepare --> generate --> read[read answer]
+```
+
+If a step fails, the user is told that the bot is unavailable, and the message is stored as failed.
 
 ## Documentation
 

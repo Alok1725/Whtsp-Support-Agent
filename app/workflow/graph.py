@@ -1,0 +1,167 @@
+"""The workflow: which step follows which.
+
+    validate ─► classify ─► retrieve ─► prepare ─► generate ─► read_answer
+        │           └─► reply_directly (greeting, thanks, wants a human)
+        └─► end (fixed reply, or none)
+
+It only decides what to say. The inbox delivers it and handles duplicates and
+crashes. If a node raises, `on_failure` ends the run with an honest reply.
+"""
+
+import logging
+import time
+from typing import Literal, Protocol
+
+import langsmith
+from langgraph.errors import NodeError
+from langgraph.graph import END, START, StateGraph
+
+from app.llm.base import LanguageModel, LLMError
+from app.rag.prompt import SYSTEM_INSTRUCTION, build_prompt, read_answer
+from app.rag.retrieval import KnowledgeBaseEmpty, Passage
+from app.services import replies
+from app.services.replies import Answer, Failure, Reply
+from app.workflow.intent import classify
+from app.workflow.state import State
+
+logger = logging.getLogger(__name__)
+
+# No path is longer than 6 steps. LangGraph's own limit is about 10,000.
+MAX_STEPS = 15
+
+_DIRECT_REPLIES = {
+    "greeting": replies.GREETING,
+    "thanks": replies.YOU_ARE_WELCOME,
+    "human_request": replies.NO_HUMAN_YET,
+}
+
+
+class PassageFinder(Protocol):
+    async def find(self, question: str) -> list[Passage]: ...
+
+
+class Workflow:
+    """Without an LLM and retriever it still greets, but can't answer questions."""
+
+    def __init__(self, llm: LanguageModel | None, retriever: PassageFinder | None) -> None:
+        self._llm = llm
+        self._retriever = retriever
+        # LangGraph includes a client that uploads every run, with its text, if an
+        # environment variable says so. Users' questions must not go there.
+        langsmith.configure(enabled=False)
+
+        graph = StateGraph(State)
+        graph.set_node_defaults(error_handler=self._on_failure)
+        graph.add_node("validate", self._validate)
+        graph.add_node("classify", self._classify)
+        graph.add_node("reply_directly", self._reply_directly)
+        graph.add_node("retrieve", self._retrieve)
+        graph.add_node("prepare", self._prepare)
+        graph.add_node("generate", self._generate)
+        graph.add_node("read_answer", self._read_answer)
+
+        graph.add_edge(START, "validate")
+        graph.add_conditional_edges("validate", _after_validate)
+        graph.add_conditional_edges("classify", _after_classify)
+        graph.add_edge("reply_directly", END)
+        graph.add_edge("retrieve", "prepare")
+        graph.add_edge("prepare", "generate")
+        graph.add_edge("generate", "read_answer")
+        graph.add_edge("read_answer", END)
+        self.graph = graph.compile()
+
+    async def reply(self, message_type: str, text: str | None) -> Reply | None:
+        """The reply, or None for messages that need none (such as reactions)."""
+        started = time.perf_counter()
+        state: State = await self.graph.ainvoke(
+            {"message_type": message_type, "text": text}, {"recursion_limit": MAX_STEPS}
+        )
+        duration_ms = round((time.perf_counter() - started) * 1000)
+        _log(state, duration_ms)
+        if "reply_text" not in state:
+            return None
+        return Reply(
+            state["reply_text"],
+            intent=state.get("intent"),
+            answer=state.get("answer"),
+            failure=state.get("failure"),
+            duration_ms=duration_ms,
+        )
+
+    # --- Nodes: each returns only the fields it adds. LangGraph silently drops
+    # --- fields that State doesn't declare.
+
+    async def _validate(self, state: State) -> State:
+        if state["message_type"] in replies.MEDIA_TYPES:
+            return {"reply_text": replies.TEXT_ONLY_NOTICE}
+        question = (state["text"] or "").strip()
+        if state["message_type"] != "text" or not question:
+            return {}
+        if question.split()[0] == "/start":  # Sent when a user opens a Telegram bot.
+            return {"reply_text": replies.WELCOME}
+        if len(question) > replies.MAX_QUESTION_CHARACTERS:
+            return {"reply_text": replies.TOO_LONG}
+        return {"question": question}
+
+    async def _classify(self, state: State) -> State:
+        return {"intent": classify(state["question"])}
+
+    async def _reply_directly(self, state: State) -> State:
+        return {"reply_text": _DIRECT_REPLIES[state["intent"]]}
+
+    async def _retrieve(self, state: State) -> State:
+        if self._retriever is None:
+            raise LLMError("GEMINI_API_KEY is not set.")
+        return {"passages": await self._retriever.find(state["question"])}
+
+    async def _prepare(self, state: State) -> State:
+        return {"prompt": build_prompt(state["question"], state["passages"])}
+
+    async def _generate(self, state: State) -> State:
+        return {"generation": await self._llm.generate(SYSTEM_INSTRUCTION, state["prompt"])}
+
+    async def _read_answer(self, state: State) -> State:
+        generation, passages = state["generation"], state["passages"]
+        found, text, sources = read_answer(generation.text, passages)
+        answer = Answer(found, sources, passages, generation, self._llm.chat_model)
+        if not found:
+            text = replies.NOT_FOUND
+        elif sources:
+            label = "Source" if len(sources) == 1 else "Sources"
+            text = f"{text}\n\n{label}: {', '.join(sources)}"
+        return {"answer": answer, "reply_text": text}
+
+    async def _on_failure(self, state: State, error: NodeError) -> State:
+        """Ends the run. `state` holds what the earlier nodes wrote."""
+        cause = error.error
+        if isinstance(cause, LLMError | KnowledgeBaseEmpty):
+            failure = Failure(str(cause), getattr(cause, "code", None))
+        else:
+            # The message could hold private details, so keep only the type.
+            failure = Failure(f"Answering failed ({type(cause).__name__}).")
+        logger.error(
+            "answering_failed",
+            extra={"node": error.node, "reason": failure.reason, "error_code": failure.code},
+        )
+        return {"reply_text": replies.UNAVAILABLE, "failure": failure}
+
+
+def _after_validate(state: State) -> Literal["classify", "__end__"]:
+    return "classify" if "question" in state else END
+
+
+def _after_classify(state: State) -> Literal["reply_directly", "retrieve"]:
+    return "reply_directly" if state["intent"] in _DIRECT_REPLIES else "retrieve"
+
+
+def _log(state: State, duration_ms: int) -> None:
+    details = {"intent": state.get("intent"), "duration_ms": duration_ms}
+    if answer := state.get("answer"):
+        details |= {
+            "found": answer.found,
+            "cited": len(answer.sources),
+            "best_score": round(answer.passages[0].score, 3),
+            "input_tokens": answer.generation.input_tokens,
+            "output_tokens": answer.generation.output_tokens,
+        }
+    logger.info("workflow_finished", extra=details)
