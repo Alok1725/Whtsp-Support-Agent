@@ -2,7 +2,7 @@
 
 A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with hybrid search (pgvector + PostgreSQL full-text search, fused with Reciprocal Rank Fusion). It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
 
-> **Status:** early development. Phase 0 (fundamentals) is complete; Phase 1 has a web server, a PostgreSQL + pgvector schema and two chat channels that share one inbox. Telegram works end to end. WhatsApp receives real messages, but Meta delivers replies only for verified businesses. Replies are still a fixed placeholder: the RAG pipeline is not connected yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status:** early development. Phases 0 (fundamentals) and 1 (backend) are complete. The bot answers questions from the documents with vector search in PostgreSQL and names its source, or says that it could not find the answer. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. Hybrid search, grounding checks and escalation to a human are planned, not built. See [docs/PROGRESS.md](docs/PROGRESS.md).
 > This README grows as each feature is actually built and tested.
 
 ## Documentation
@@ -29,7 +29,7 @@ Copy-Item .env.example .env
 If activation fails with "running scripts is disabled", run once:
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 
-## Ask the documents a question
+## Phase 0: RAG by hand
 
 ```powershell
 python -m phase0.rag "When do the hostel gates close on Sunday?"
@@ -41,15 +41,18 @@ The documents in `data/college_docs/` are fictional.
 
 ## Run the database and web server
 
-In `.env`, set `APP_ENV=development`, and values of your choice for `POSTGRES_PASSWORD`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET`. With Docker Desktop running:
+In `.env`, set `APP_ENV=development`, your `GEMINI_API_KEY`, and values of your choice for `POSTGRES_PASSWORD`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET`. With Docker Desktop running:
 
 ```powershell
 docker compose up -d --wait
 python -m alembic upgrade head
+python -m scripts.ingest               # load data/college_docs; run again after editing them
 python -m uvicorn --factory app.main:create_app --reload --reload-dir app
 ```
 
 `http://127.0.0.1:8000/health` returns `{"status":"ok"}`; `/ready` also checks the database; `/docs` is available in development only.
+
+Questions and document passages are sent to Google's Gemini API, so use made-up data only.
 
 **Telegram:** create a bot with [@BotFather](https://t.me/BotFather), set `TELEGRAM_BOT_TOKEN` in `.env`, restart the server and message the bot. No public address is needed.
 
@@ -59,7 +62,7 @@ python -m uvicorn --factory app.main:create_app --reload --reload-dir app
 python -m scripts.simulate_webhook "When does the hostel close?"
 ```
 
-By default a mock sender only logs the replies. To use a real WhatsApp test number, set `WHATSAPP_SENDER=meta`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and the app's own `WHATSAPP_APP_SECRET` in `.env`. Meta must reach the server at a public HTTPS address, for example with `ngrok http 8000`:
+By default a mock sender is used: nothing is sent, and the answer is stored in the `inbound_messages` table. To use a real WhatsApp test number, set `WHATSAPP_SENDER=meta`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and the app's own `WHATSAPP_APP_SECRET` in `.env`. Meta must reach the server at a public HTTPS address, for example with `ngrok http 8000`:
 
 1. In the Meta App Dashboard, set the callback URL to `https://<your-address>/webhooks/whatsapp` with your verify token, and subscribe to `messages`.
 2. Subscribe the app to the WhatsApp account: `POST https://graph.facebook.com/v27.0/<account ID>/subscribed_apps`. Without this, no messages arrive.

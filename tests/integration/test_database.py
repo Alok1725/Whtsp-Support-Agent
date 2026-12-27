@@ -24,7 +24,7 @@ def make_chunk(index: int, content: str, position: int) -> Chunk:
 
 
 def make_document(*chunks: Chunk, title: str = "Hostel Rules") -> Document:
-    return Document(source_key="hostel_rules", title=title, chunks=list(chunks))
+    return Document(source_key="hostel_rules", title=title, content_hash="h", chunks=list(chunks))
 
 
 @pytest.mark.anyio

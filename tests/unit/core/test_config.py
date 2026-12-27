@@ -14,7 +14,8 @@ pytestmark = pytest.mark.unit
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("APP_NAME", "APP_ENV", "LOG_LEVEL", "WHATSAPP_SENDER",
-                 "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "TELEGRAM_BOT_TOKEN"):
+                 "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "TELEGRAM_BOT_TOKEN", "GEMINI_API_KEY",
+                 "GEMINI_CHAT_MODEL", "GEMINI_EMBEDDING_MODEL"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -41,10 +42,10 @@ def test_invalid_environment_name_is_rejected(monkeypatch: pytest.MonkeyPatch) -
 
 def test_env_file_is_read_and_unrelated_keys_are_ignored(tmp_path) -> None:
     env_file = tmp_path / ".env"
-    env_file.write_text("GEMINI_API_KEY=not-a-real-key\nAPP_ENV=development\n", encoding="utf-8")
+    env_file.write_text("SOME_OTHER_KEY=not-a-real-key\nAPP_ENV=development\n", encoding="utf-8")
     settings = Settings(_env_file=env_file)
     assert settings.app_env == "development"
-    assert not hasattr(settings, "gemini_api_key")
+    assert not hasattr(settings, "some_other_key")
 
 
 @pytest.mark.security
@@ -99,3 +100,18 @@ def test_a_malformed_telegram_token_is_rejected_without_repeating_it(value: str)
         Settings(_env_file=None, telegram_bot_token=value)
     assert value not in str(error.value)
     assert "telegram_bot_token" in str(error.value)
+
+
+# --- Gemini --------------------------------------------------------------------
+
+
+def test_gemini_is_off_without_a_key_and_has_default_models() -> None:
+    settings = Settings(_env_file=None, gemini_api_key=" ")
+    assert settings.gemini_api_key is None
+    assert (settings.gemini_chat_model, settings.gemini_embedding_model) == (
+        "gemini-3.5-flash-lite", "gemini-embedding-2")
+
+
+def test_a_blank_model_name_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, gemini_chat_model="")

@@ -24,9 +24,10 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import array, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.database.models import InboundMessage, MessageDelivery
+from app.database.models import AnswerRecord, InboundMessage, MessageDelivery
 from app.messaging import Channel, Incoming, MessageSender, Recipient, SendError
-from app.services.replies import choose_reply
+from app.rag.answering import Answer
+from app.services.replies import Responder
 from app.whatsapp.payload import StatusUpdate
 
 logger = logging.getLogger(__name__)
@@ -51,9 +52,11 @@ class Inbox:
         self,
         sessions: async_sessionmaker[AsyncSession],
         senders: Mapping[Channel, MessageSender],
+        responder: Responder,
     ) -> None:
         self._sessions = sessions
         self._senders = senders
+        self._responder = responder
         # Messages of a channel that is switched off wait until it is back.
         self._available = and_(InboundMessage.channel.in_(list(senders)), _CLAIMABLE)
 
@@ -156,37 +159,37 @@ class Inbox:
         message = await self._claim(message_id)
         if message is None:  # Another worker has it, or it is finished.
             return
-        # No transaction is open while sending: that can take seconds and would
-        # hold a database connection.
+        # No transaction is open while answering and sending: that takes seconds
+        # and would hold a database connection.
+        result: dict[str, Any] = {"status": "ignored"}
+        reply = None
         try:
-            reply = choose_reply(message.message_type, message.body)
-            if reply is None:
-                result: dict[str, Any] = {"status": "ignored"}
-            else:
-                reply_id = await self._senders[message.channel].send_text(
+            reply = await self._responder.reply(message.message_type, message.body)
+            if reply is not None:
+                result = {"status": "answered", "reply_text": reply.text}
+                if reply.failure:
+                    result |= _failed(reply.failure.reason, reply.failure.code)
+                result["reply_message_id"] = await self._senders[message.channel].send_text(
                     Recipient(phone=message.sender_phone, user_id=message.sender_user_id),
-                    reply,
+                    reply.text,
                     reply_to=message.external_message_id,
                 )
-                result = {"status": "answered", "reply_text": reply, "reply_message_id": reply_id}
         except SendError as error:
             logger.error("reply_failed", extra={"inbound_id": message_id, "error_code": error.code})
-            result = {
-                "status": "failed",
-                "failure_code": error.code,
-                "failure_reason": error.reason,
-            }
+            result |= _failed(error.reason, error.code)
         except Exception as error:
             logger.error(
                 "reply_failed",
                 extra={"inbound_id": message_id, "error_type": type(error).__name__},
             )
-            result = {"status": "failed"}
+            result |= _failed(f"Unexpected error ({type(error).__name__}).")
 
         async with self._sessions.begin() as session:
             await session.execute(
                 update(InboundMessage).where(InboundMessage.id == message_id).values(**result)
             )
+            if reply is not None and reply.answer is not None:
+                session.add(_record(message_id, reply.answer))
         # Our own ID: the channels' message IDs contain a phone number or chat ID.
         logger.info(
             "message_processed",
@@ -207,3 +210,28 @@ class Inbox:
         )
         async with self._sessions.begin() as session:
             return await session.scalar(statement)
+
+
+def _failed(reason: str, code: int | None = None) -> dict[str, Any]:
+    return {"status": "failed", "failure_reason": reason, "failure_code": code}
+
+
+def _record(message_id: int, answer: Answer) -> AnswerRecord:
+    return AnswerRecord(
+        inbound_message_id=message_id,
+        found=answer.found,
+        raw_text=answer.raw_text,
+        passages=[
+            {
+                "source": passage.source_key,
+                "chunk": passage.chunk_index,
+                "score": round(passage.score, 4),
+            }
+            for passage in answer.passages
+        ],
+        chat_model=answer.chat_model,
+        input_tokens=answer.generation.input_tokens,
+        output_tokens=answer.generation.output_tokens,
+        thought_tokens=answer.generation.thought_tokens,
+        duration_ms=answer.duration_ms,
+    )

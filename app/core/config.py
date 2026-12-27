@@ -1,8 +1,7 @@
 """Application settings, read from environment variables and `.env`.
 
 Priority, highest first: constructor arguments, environment variables, the
-`.env` file, the defaults below. Only settings the app actually uses are
-declared; other keys in `.env` (such as GEMINI_API_KEY) are ignored for now.
+`.env` file, the defaults below. Other keys in `.env` are ignored.
 """
 
 import re
@@ -38,6 +37,12 @@ class Settings(BaseSettings):
     postgres_db: str = "support"
     postgres_user: str = "support"
     postgres_password: SecretStr | None = None
+
+    # Without a key the bot runs, but says that it can't answer questions.
+    gemini_api_key: SecretStr | None = None
+    gemini_chat_model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
+    # After changing it, run scripts.ingest: vectors of two models can't be compared.
+    gemini_embedding_model: str = Field(default="gemini-embedding-2", min_length=1)
 
     # The webhook stays closed until both are set.
     whatsapp_verify_token: SecretStr | None = None  # Chosen by us, entered at Meta.
@@ -84,6 +89,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "postgres_password",
+        "gemini_api_key",
         "whatsapp_verify_token",
         "whatsapp_app_secret",
         "whatsapp_access_token",

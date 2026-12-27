@@ -5,6 +5,7 @@ A change here needs a new migration in `migrations/versions/`; a test
 """
 
 from datetime import datetime
+from typing import Any
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
@@ -18,6 +19,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # A vector column has a fixed size, and it must match the embedding model's output.
@@ -29,6 +31,7 @@ class Base(DeclarativeBase):
     metadata = MetaData(
         naming_convention={
             "pk": "pk_%(table_name)s",
+            "ix": "ix_%(table_name)s_%(column_0_N_name)s",
             "uq": "uq_%(table_name)s_%(column_0_N_name)s",
             "ck": "ck_%(table_name)s_%(constraint_name)s",
             "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
@@ -42,6 +45,7 @@ class Document(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     source_key: Mapped[str] = mapped_column(Text, unique=True)  # e.g. "hostel_rules"
     title: Mapped[str] = mapped_column(Text)
+    content_hash: Mapped[str] = mapped_column(Text)  # See rag/ingestion.py.
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     chunks: Mapped[list["Chunk"]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
@@ -97,6 +101,29 @@ class InboundMessage(Base):
     # Why sending failed. The code is missing if the channel didn't give one.
     failure_code: Mapped[int | None]
     failure_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class AnswerRecord(Base):
+    """How the LLM's answer to a message was made: evidence, raw text and cost."""
+
+    __tablename__ = "answers"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    # Not unique: after a crash, a message can be answered a second time.
+    inbound_message_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("inbound_messages.id", ondelete="CASCADE"), index=True
+    )
+    found: Mapped[bool]
+    raw_text: Mapped[str] = mapped_column(Text)  # With its [S1] citations.
+    # [{"source", "chunk", "score"}], best first. A copy, not a foreign key: chunks
+    # are replaced when a document changes.
+    passages: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    chat_model: Mapped[str] = mapped_column(Text)
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    thought_tokens: Mapped[int]
+    duration_ms: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class MessageDelivery(Base):

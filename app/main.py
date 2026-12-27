@@ -16,8 +16,12 @@ from app.core.config import Settings
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.database.engine import create_database_engine
+from app.llm.base import LanguageModel
+from app.llm.gemini import Gemini
 from app.messaging import Channel, MessageSender, MockSender
+from app.rag.answering import RagAnswerer
 from app.services.inbox import Inbox
+from app.services.replies import Responder
 from app.telegram.client import TelegramClient
 from app.telegram.poller import poll_forever
 from app.whatsapp.meta import MetaWhatsAppClient
@@ -26,6 +30,17 @@ logger = logging.getLogger(__name__)
 
 # Meta documents webhook payloads of up to 3 MB.
 MAX_REQUEST_BYTES = 4 * 1024 * 1024
+
+
+def create_llm(settings: Settings) -> LanguageModel | None:
+    """The language model, or None without a key."""
+    if settings.gemini_api_key is None:
+        return None
+    return Gemini(
+        settings.gemini_api_key.get_secret_value(),
+        chat_model=settings.gemini_chat_model,
+        embedding_model=settings.gemini_embedding_model,
+    )
 
 
 def create_whatsapp_client(settings: Settings) -> MessageSender | None:
@@ -47,6 +62,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "app_env": settings.app_env,
             "whatsapp_sender": settings.whatsapp_sender,
             "telegram": app.state.telegram is not None,
+            "llm": app.state.llm is not None,
         },
     )
     if app.state.whatsapp is None:
@@ -63,16 +79,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     for task in tasks:
         with suppress(asyncio.CancelledError):
             await task
-    for sender in (app.state.whatsapp, app.state.telegram):
-        if sender is not None:
-            await sender.close()
+    for client in (app.state.whatsapp, app.state.telegram, app.state.llm):
+        if client is not None:
+            await client.close()
     if app.state.engine is not None:
         await app.state.engine.dispose()  # Close the pooled connections.
     logger.info("application_stopped")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build the application. Tests pass their own settings."""
+def create_app(settings: Settings | None = None, *, llm: LanguageModel | None = None) -> FastAPI:
+    """Build the application. Tests pass their own settings and a fake LLM."""
     settings = settings or Settings()
     configure_logging(settings.log_level)
 
@@ -99,10 +115,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         senders["whatsapp"] = app.state.whatsapp
     if app.state.telegram is not None:
         senders["telegram"] = app.state.telegram
+    app.state.llm = llm or create_llm(settings)
     app.state.inbox = None
     if app.state.engine is not None and senders:
         sessions = async_sessionmaker(app.state.engine, expire_on_commit=False)
-        app.state.inbox = Inbox(sessions, senders)
+        answerer = RagAnswerer(sessions, app.state.llm) if app.state.llm else None
+        app.state.inbox = Inbox(sessions, senders, Responder(answerer))
     app.add_middleware(
         RequestContextMiddleware,
         log_exception_messages=settings.app_env == "development",

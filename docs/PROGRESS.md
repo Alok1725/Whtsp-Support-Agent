@@ -18,16 +18,16 @@ _Last updated: 2026-12-27_
 | 1.3 part A: webhook with mock sender | 2026-12-26 | Verification, signature check, parsing, duplicate-safe inbox, background processing, crash recovery, `scripts/simulate_webhook.py`. Tested with Meta on 2026-12-27 |
 | 1.3 part B: real sender | 2026-12-27 | `MetaWhatsAppClient` with safe retries, delivery statuses, stored error codes, mock refused in production. Real messages arrive; **delivery of replies is blocked by Meta** (see Known issues) |
 | 1.3 part C: Telegram channel | 2026-12-27 | Long polling, one shared inbox for both channels, `app/messaging.py`. **Replies work on a real phone** |
+| 1.4 RAG connected (**completes Phase 1**) | 2026-12-27 | `app/llm/` (Gemini adapter), `app/rag/` (ingestion, search, prompt, answering), `scripts/ingest.py`, `answers` table. Same top 3 as Phase 0 on all 8 labelled questions |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 1, Milestone 1.4: connect the RAG pipeline.** Milestone 1.3 is complete: the bot answers on Telegram with a placeholder text.
+Phase 1 is complete: the bot answers questions from the college documents on Telegram. Next is Phase 2 (LangGraph workflow, escalation, memory).
 
 ## Pending
 
-- Phase 1: connect RAG (1.4)
 - Phase 2: LangGraph workflow, escalation, memory
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
 - Phase 4: Evaluation framework
@@ -73,28 +73,33 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | 2026-12-27 | `python -m pytest -q` | 357 passed, 4 deselected |
 | 2026-12-27 | Token-leak test with the protection removed on purpose | 4 of 6 cases failed, as they should; restored, all pass |
 | 2026-12-27 | Real phone with Telegram | `/start`, a question and a sticker all answered; no private data in the logs |
+| 2026-12-27 | `python -m pytest -q` (1.4, before implementation) | 6 collection errors (expected TDD red step) |
+| 2026-12-27 | `python -m pytest -q` | 414 passed, 4 deselected |
+| 2026-12-27 | `python -m scripts.ingest`, run twice with real embeddings | 5 documents added, 18 chunks embedded; then all unchanged, 0 embedded |
+| 2026-12-27 | PostgreSQL search against Phase 0's NumPy ranking, real vectors | Same top 3 for 8 of 8 questions; evidence in the top 3 for 8 of 8 |
+| 2026-12-27 | Real server and Gemini, `scripts.simulate_webhook` | 8 messages reached the LLM: 5 answered with the right source, 3 correctly "not found" (one an injection attempt); 1.7–2.5 s each; no private data in the logs |
+| 2026-12-27 | Real phone with Telegram and Gemini | 4 of 4 correct: 2 answered with the right source, 2 correctly "not found"; about 2 s from receiving to sent; no private data in the logs |
 
 ## Known issues
 
 - **WhatsApp replies are not delivered:** Meta requires business verification with business documents before the account may send (error 131031). Receiving works. Telegram is used for real replies instead.
-- Telegram messages are answered one at a time, so a slow answer delays the next user.
-- Anyone who finds the Telegram bot can use it. Rate limiting is needed once answers cost LLM quota (Phase 5).
+- Telegram messages are answered one at a time, about 2 s each, so a slow answer delays the next user.
+- Anyone who finds the Telegram bot can use it, and so spend the daily LLM quota. Rate limiting is planned for Phase 5.
+- A broad question can get an incomplete answer that doesn't say what is missing (seen in 1.4: four topics asked, two answered, K = 3).
+- The model doesn't always respect "at most three sentences". Only the limit of 500 output tokens is enforced; a cut-off answer is sent as it is, with a warning in the log.
+- Citations show what the model claims to have used. Nothing checks yet that the source supports the answer (Phase 2).
 - Not yet seen with the real Meta: duplicate or out-of-order deliveries. Tests cover both.
 - Meta's temporary access token expires within hours. Longer use needs a system user token.
-- Replies longer than 4096 characters are not split. To handle in 1.4.
 - `failed` messages are not retried automatically, and recovery runs only at startup.
 - Stored messages are never deleted. A retention rule is needed before real use (Phase 2/5).
 - Gemini free-tier quota is tight. Mitigations are recorded in ADR-002 and the decision table below.
 - Free-tier limits (AI Studio, 2026-12-21): Flash-Lite 15 RPM / 250K TPM / **500 RPD**; Embedding 2: 100 RPM / 30K TPM / 1K RPD. Phase 4 must budget chat calls.
-- The default system instruction causes needless "I do not have details…" disclaimers. To revisit when prompts are designed for RAG (0.3).
 - Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. To be measured in Phase 3.
 - ~~Does a multi-text embedding call count as 1 request or N?~~ **Resolved 2026-12-25: per text** (the dashboard showed 10 after 8 + 2 texts). 1,000 RPD = 1,000 texts a day.
-- Fixed-size chunks can lose their heading: `course_catalogue#1` states a prerequisite without naming the course, and the model cited it. Studied in 0.4. Consider splitting at headings in 1.4.
+- Fixed-size chunks can lose their heading: `course_catalogue#1` states a prerequisite without naming the course, and the model cited it. Studied in 0.4. 1.4 kept the same chunks so that its results could be compared; to be reconsidered with measurements in Phase 3 and 4.
 - Questions whose evidence is spread over documents are abstained on or answered incompletely (evidence ranked 5th and 12th with K = 3). To be re-measured with hybrid search in Phase 3.
 - Out-of-scope questions still score high (0.643, against 0.720 for a correct chunk), so a similarity threshold is unreliable for abstention.
-- Chat and embedding failures raise unrelated exception types. `except errors.APIError` misses chat errors. Unify in the provider adapter (1.4).
-- `llm_call.main` doesn't catch `ValueError` (blank question) or SDK API errors, so they show as a traceback. To fix with input validation and the provider adapter in 1.4.
-- `embeddings_demo` imports `create_client` from `llm_call` (coupling). Move it to a provider module in 1.4.
+- ~~Chat and embedding failures raise unrelated exception types.~~ **Resolved in 1.4:** `app/llm/gemini.py` turns all of them into `LLMError`. The Phase 0 scripts keep the old behaviour, including tracebacks for a blank question.
 
 ## Important decisions
 
@@ -118,3 +123,4 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | Save, acknowledge, then process; duplicates decided by a unique constraint | See ADR-007 in DECISIONS.md |
 | Retry a send only when nothing can have been sent; delivery statuses only move forward | See ADR-008 in DECISIONS.md |
 | Telegram as a second channel, by long polling, sharing one inbox | See ADR-009 in DECISIONS.md |
+| Documents ingested by command, skipped by hash; every answer recorded; outages never reported as "not found" | See ADR-010 in DECISIONS.md |
