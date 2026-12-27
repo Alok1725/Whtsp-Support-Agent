@@ -64,7 +64,7 @@ class Chunk(Base):
 
 
 class InboundMessage(Base):
-    """A WhatsApp message we received, and what became of it. See services/inbox.py."""
+    """A message we received, and what became of it. See services/inbox.py."""
 
     __tablename__ = "inbound_messages"
     __table_args__ = (
@@ -75,12 +75,16 @@ class InboundMessage(Base):
             "status IN ('received', 'processing', 'answered', 'ignored', 'failed')",
             name="known_status",
         ),
+        CheckConstraint("channel IN ('whatsapp', 'telegram')", name="known_channel"),
+        # This is what makes repeated deliveries harmless.
+        UniqueConstraint("channel", "external_message_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
-    # Unique: this is what makes repeated deliveries harmless.
-    whatsapp_message_id: Mapped[str] = mapped_column(Text, unique=True)
-    sender_user_id: Mapped[str | None] = mapped_column(Text)
+    channel: Mapped[str] = mapped_column(Text)
+    # The channel's own ID. Telegram: "<chat ID>:<message ID>".
+    external_message_id: Mapped[str] = mapped_column(Text)
+    sender_user_id: Mapped[str | None] = mapped_column(Text)  # Telegram: the chat ID.
     sender_phone: Mapped[str | None] = mapped_column(Text)
     message_type: Mapped[str] = mapped_column(Text)
     body: Mapped[str | None] = mapped_column(Text)
@@ -90,13 +94,13 @@ class InboundMessage(Base):
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reply_text: Mapped[str | None] = mapped_column(Text)
     reply_message_id: Mapped[str | None] = mapped_column(Text)
-    # Why sending failed. Meta's code is missing if Meta didn't give one.
+    # Why sending failed. The code is missing if the channel didn't give one.
     failure_code: Mapped[int | None]
     failure_reason: Mapped[str | None] = mapped_column(Text)
 
 
 class MessageDelivery(Base):
-    """The latest status of a message we sent, as reported by Meta's webhooks.
+    """The latest status of a WhatsApp message we sent, from Meta's webhooks.
 
     A separate table, because a status can arrive before we have saved the
     reply's ID. Join on inbound_messages.reply_message_id.

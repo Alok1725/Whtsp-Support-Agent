@@ -20,15 +20,7 @@ from pydantic import (
     model_validator,
 )
 
-
-def _storable(value: Any) -> Any:
-    """Remove what PostgreSQL text cannot hold: NUL and lone surrogates."""
-    if isinstance(value, str):
-        return value.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
-    return value
-
-
-StorableText = Annotated[str, BeforeValidator(_storable)]
+from app.messaging import StorableText
 
 
 def _error_code(value: Any) -> int | None:

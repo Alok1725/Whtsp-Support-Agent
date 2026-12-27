@@ -14,7 +14,7 @@ pytestmark = pytest.mark.unit
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("APP_NAME", "APP_ENV", "LOG_LEVEL", "WHATSAPP_SENDER",
-                 "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID"):
+                 "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "TELEGRAM_BOT_TOKEN"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -81,3 +81,21 @@ def test_the_phone_number_id_must_be_digits() -> None:
     # It becomes part of a URL. A phone number such as "+1 555..." is a likely mistake.
     with pytest.raises(ValidationError):
         Settings(_env_file=None, whatsapp_phone_number_id="+1 555 0100")
+
+
+# --- Telegram ------------------------------------------------------------------
+
+
+def test_telegram_is_off_without_a_token() -> None:
+    assert Settings(_env_file=None).telegram_bot_token is None
+    assert Settings(_env_file=None, telegram_bot_token=" ").telegram_bot_token is None
+
+
+@pytest.mark.security
+@pytest.mark.parametrize("value", ["not-a-token", "123:abc/../x", "123:abc?x=1", "@my_bot"])
+def test_a_malformed_telegram_token_is_rejected_without_repeating_it(value: str) -> None:
+    # The token becomes part of a URL.
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None, telegram_bot_token=value)
+    assert value not in str(error.value)
+    assert "telegram_bot_token" in str(error.value)

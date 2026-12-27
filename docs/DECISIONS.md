@@ -45,3 +45,9 @@ Each record gives the context, the decision and its consequences. Smaller choice
 - **Decision:** Retry (after 1 s and 4 s) only when nothing can have been sent: no connection, or a refusal Meta describes as temporary. Record other failures with Meta's code. Keep statuses in their own table and only move them forward (`sent < delivered < read < failed`). The real sender must be selected with `WHATSAPP_SENDER=meta`; production refuses the mock.
 - **Alternatives:** retry every failure; update the status on the inbox row; use the real sender whenever a token exists.
 - **Consequences:** a timeout can leave a question without a reply, recorded as `failed`. Failed messages are not retried later. Seeing the full history of a message needs a join.
+
+## ADR-009: Telegram as a second channel, by long polling (2026-12-27)
+- **Context:** Meta doesn't deliver our WhatsApp replies without business verification, so the bot could not be shown answering on a phone. Telegram's bot documentation mentions no such requirement.
+- **Decision:** Add Telegram beside WhatsApp. Receive with `getUpdates` (long polling) in a background task of the web app, and move the offset only after the messages are saved. Both channels share one inbox table with a `channel` column, one retry rule and one sender interface (`app/messaging.py`). Answer private chats only.
+- **Alternatives:** a Telegram webhook (needs a public URL); replacing WhatsApp; a separate table per channel; a Telegram library.
+- **Consequences:** no public address is needed for Telegram. Only one process may poll, so running several web workers would need a separate poller process. The bot token is part of Telegram's URLs, so the HTTP client's URL logging is switched off.

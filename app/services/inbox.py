@@ -2,7 +2,7 @@
 
 Status: received -> processing -> answered | ignored | failed
 
-- `store` ignores a message ID it already has, so Meta's retries are harmless.
+- `store` ignores a message ID it already has, so repeated deliveries are harmless.
 - `_claim` lets exactly one worker process a message.
 - `recover` picks up messages that a crash left unfinished.
 
@@ -10,12 +10,13 @@ A crash after sending but before recording it means a second reply later:
 at-least-once. Exactly-once isn't possible with an external API, and a repeated
 answer is better than none.
 
-"answered" means Meta accepted the reply. Whether it reached the user comes later,
-as a status update: see `record_statuses`.
+All chat channels share this inbox; each has its own sender. "answered" means the
+channel accepted the reply. WhatsApp reports later whether it reached the user: see
+`record_statuses`.
 """
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from typing import Any
 
@@ -24,9 +25,9 @@ from sqlalchemy.dialects.postgresql import array, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.models import InboundMessage, MessageDelivery
+from app.messaging import Channel, Incoming, MessageSender, Recipient, SendError
 from app.services.replies import choose_reply
-from app.whatsapp.client import Recipient, SendError, WhatsAppClient
-from app.whatsapp.payload import IncomingMessage, StatusUpdate
+from app.whatsapp.payload import StatusUpdate
 
 logger = logging.getLogger(__name__)
 
@@ -46,17 +47,24 @@ _CLAIMABLE = or_(
 
 
 class Inbox:
-    def __init__(self, sessions: async_sessionmaker[AsyncSession], whatsapp: WhatsAppClient) -> None:
+    def __init__(
+        self,
+        sessions: async_sessionmaker[AsyncSession],
+        senders: Mapping[Channel, MessageSender],
+    ) -> None:
         self._sessions = sessions
-        self._whatsapp = whatsapp
+        self._senders = senders
+        # Messages of a channel that is switched off wait until it is back.
+        self._available = and_(InboundMessage.channel.in_(list(senders)), _CLAIMABLE)
 
-    async def store(self, messages: Sequence[IncomingMessage]) -> list[int]:
+    async def store(self, channel: Channel, messages: Sequence[Incoming]) -> list[int]:
         """Save new messages in one transaction; return their row IDs, not duplicates'."""
         if not messages:
             return []
         rows = [
             {
-                "whatsapp_message_id": message.message_id,
+                "channel": channel,
+                "external_message_id": message.message_id,
                 "sender_user_id": message.user_id,
                 "sender_phone": message.phone,
                 "message_type": message.type,
@@ -70,7 +78,9 @@ class Inbox:
         statement = (
             insert(InboundMessage)
             .values(rows)
-            .on_conflict_do_nothing(index_elements=[InboundMessage.whatsapp_message_id])
+            .on_conflict_do_nothing(
+                index_elements=[InboundMessage.channel, InboundMessage.external_message_id]
+            )
             .returning(InboundMessage.id)
         )
         async with self._sessions.begin() as session:
@@ -132,7 +142,7 @@ class Inbox:
             async with self._sessions() as session:
                 ids = list(
                     await session.scalars(
-                        select(InboundMessage.id).where(_CLAIMABLE).order_by(InboundMessage.id)
+                        select(InboundMessage.id).where(self._available).order_by(InboundMessage.id)
                     )
                 )
         except Exception as error:
@@ -153,10 +163,10 @@ class Inbox:
             if reply is None:
                 result: dict[str, Any] = {"status": "ignored"}
             else:
-                reply_id = await self._whatsapp.send_text(
+                reply_id = await self._senders[message.channel].send_text(
                     Recipient(phone=message.sender_phone, user_id=message.sender_user_id),
                     reply,
-                    reply_to=message.whatsapp_message_id,
+                    reply_to=message.external_message_id,
                 )
                 result = {"status": "answered", "reply_text": reply, "reply_message_id": reply_id}
         except SendError as error:
@@ -177,16 +187,21 @@ class Inbox:
             await session.execute(
                 update(InboundMessage).where(InboundMessage.id == message_id).values(**result)
             )
-        # Our own ID: WhatsApp's message ID contains the user's phone number.
+        # Our own ID: the channels' message IDs contain a phone number or chat ID.
         logger.info(
-            "message_processed", extra={"inbound_id": message_id, "status": result["status"]}
+            "message_processed",
+            extra={
+                "inbound_id": message_id,
+                "channel": message.channel,
+                "status": result["status"],
+            },
         )
 
     async def _claim(self, message_id: int) -> InboundMessage | None:
         """Atomically mark a message as ours, or return None if it isn't available."""
         statement = (
             update(InboundMessage)
-            .where(InboundMessage.id == message_id, _CLAIMABLE)
+            .where(InboundMessage.id == message_id, self._available)
             .values(status="processing", claimed_at=func.now())
             .returning(InboundMessage)
         )

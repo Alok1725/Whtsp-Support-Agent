@@ -13,7 +13,7 @@ def anyio_backend() -> str:
 @pytest.fixture
 def restore_logging():
     """Put the global logging configuration back after a test that changes it."""
-    names = ("", "uvicorn", "uvicorn.error", "uvicorn.access")
+    names = ("", "uvicorn", "uvicorn.error", "uvicorn.access", "httpx2", "httpcore2")
     saved = {
         name: (list(logging.getLogger(name).handlers), logging.getLogger(name).level,
                logging.getLogger(name).propagate)

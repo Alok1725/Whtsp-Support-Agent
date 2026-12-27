@@ -37,7 +37,8 @@ class FakeInbox:
         self.calls.append("statuses")
         self.statuses += statuses
 
-    async def store(self, messages: list) -> list[int]:
+    async def store(self, channel: str, messages: list) -> list[int]:
+        assert channel == "whatsapp"
         self.calls.append("messages")
         if self.error:
             raise self.error
@@ -184,3 +185,9 @@ def test_the_real_sender_is_used_when_configured(make_app) -> None:
     app = make_app("production", whatsapp_sender="meta", whatsapp_access_token="t",
                    whatsapp_phone_number_id="1")
     assert type(app.state.whatsapp).__name__ == "MetaWhatsAppClient"
+
+
+def test_production_with_only_telegram_keeps_the_whatsapp_webhook_closed(make_app) -> None:
+    app = make_app("production", whatsapp_app_secret=APP_SECRET, telegram_bot_token="123:abc")
+    app.state.inbox = FakeInbox()  # Telegram needs the inbox, so it exists.
+    assert post(TestClient(app), to_bytes(webhook(text_message()))).status_code == 503

@@ -16,8 +16,10 @@ from app.core.config import Settings
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.database.engine import create_database_engine
+from app.messaging import Channel, MessageSender, MockSender
 from app.services.inbox import Inbox
-from app.whatsapp.client import MockWhatsAppClient, WhatsAppClient
+from app.telegram.client import TelegramClient
+from app.telegram.poller import poll_forever
 from app.whatsapp.meta import MetaWhatsAppClient
 
 logger = logging.getLogger(__name__)
@@ -26,13 +28,13 @@ logger = logging.getLogger(__name__)
 MAX_REQUEST_BYTES = 4 * 1024 * 1024
 
 
-def create_whatsapp_client(settings: Settings) -> WhatsAppClient | None:
+def create_whatsapp_client(settings: Settings) -> MessageSender | None:
     """The configured sender, or None if there is none that production may use."""
     token, number_id = settings.whatsapp_access_token, settings.whatsapp_phone_number_id
     if settings.whatsapp_sender == "meta" and token and number_id:
         return MetaWhatsAppClient(token.get_secret_value(), number_id)
     # The mock would mark questions as answered that nobody answered.
-    return None if settings.app_env == "production" else MockWhatsAppClient()
+    return None if settings.app_env == "production" else MockSender()
 
 
 @asynccontextmanager
@@ -41,19 +43,29 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = app.state.settings
     logger.info(
         "application_started",
-        extra={"app_env": settings.app_env, "whatsapp_sender": settings.whatsapp_sender},
+        extra={
+            "app_env": settings.app_env,
+            "whatsapp_sender": settings.whatsapp_sender,
+            "telegram": app.state.telegram is not None,
+        },
     )
     if app.state.whatsapp is None:
         logger.error("whatsapp_sender_missing")  # The webhook answers 503.
-    # In the background, so a long backlog doesn't delay startup.
-    recovery = asyncio.create_task(app.state.inbox.recover()) if app.state.inbox else None
+    tasks: list[asyncio.Task[None]] = []
+    if app.state.inbox is not None:
+        # In the background, so a long backlog doesn't delay startup.
+        tasks.append(asyncio.create_task(app.state.inbox.recover()))
+        if app.state.telegram is not None:
+            tasks.append(asyncio.create_task(poll_forever(app.state.telegram, app.state.inbox)))
     yield
-    if recovery is not None:
-        recovery.cancel()
+    for task in tasks:
+        task.cancel()
+    for task in tasks:
         with suppress(asyncio.CancelledError):
-            await recovery
-    if app.state.whatsapp is not None:
-        await app.state.whatsapp.close()
+            await task
+    for sender in (app.state.whatsapp, app.state.telegram):
+        if sender is not None:
+            await sender.close()
     if app.state.engine is not None:
         await app.state.engine.dispose()  # Close the pooled connections.
     logger.info("application_stopped")
@@ -80,10 +92,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     url = settings.database_url
     app.state.engine = create_database_engine(url) if url else None
     app.state.whatsapp = create_whatsapp_client(settings)
+    token = settings.telegram_bot_token
+    app.state.telegram = TelegramClient(token.get_secret_value()) if token else None
+    senders: dict[Channel, MessageSender] = {}
+    if app.state.whatsapp is not None:
+        senders["whatsapp"] = app.state.whatsapp
+    if app.state.telegram is not None:
+        senders["telegram"] = app.state.telegram
     app.state.inbox = None
-    if app.state.engine is not None and app.state.whatsapp is not None:
+    if app.state.engine is not None and senders:
         sessions = async_sessionmaker(app.state.engine, expire_on_commit=False)
-        app.state.inbox = Inbox(sessions, app.state.whatsapp)
+        app.state.inbox = Inbox(sessions, senders)
     app.add_middleware(
         RequestContextMiddleware,
         log_exception_messages=settings.app_env == "development",

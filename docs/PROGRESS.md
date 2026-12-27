@@ -17,16 +17,17 @@ _Last updated: 2026-12-27_
 | 1.2 Database foundation | 2026-12-26 | PostgreSQL 18 + pgvector 1.0.0 in Docker Compose, `documents` and `chunks` tables via Alembic, async connection pool, `GET /ready`, integration tests |
 | 1.3 part A: webhook with mock sender | 2026-12-26 | Verification, signature check, parsing, duplicate-safe inbox, background processing, crash recovery, `scripts/simulate_webhook.py`. Tested with Meta on 2026-12-27 |
 | 1.3 part B: real sender | 2026-12-27 | `MetaWhatsAppClient` with safe retries, delivery statuses, stored error codes, mock refused in production. Real messages arrive; **delivery of replies is blocked by Meta** (see Known issues) |
+| 1.3 part C: Telegram channel | 2026-12-27 | Long polling, one shared inbox for both channels, `app/messaging.py`. **Replies work on a real phone** |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 1, Milestone 1.4: connect the RAG pipeline.** Milestone 1.3 is complete in code; seeing a reply on a phone waits for Meta to unlock the test account.
+**Phase 1, Milestone 1.4: connect the RAG pipeline.** Milestone 1.3 is complete: the bot answers on Telegram with a placeholder text.
 
 ## Pending
 
-- Phase 1: a delivered reply on a phone (1.3, waiting for Meta), connect RAG (1.4)
+- Phase 1: connect RAG (1.4)
 - Phase 2: LangGraph workflow, escalation, memory
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
 - Phase 4: Evaluation framework
@@ -68,10 +69,16 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | 2026-12-27 | `python -m pytest -q` (1.3B, before implementation) | 2 collection errors (expected TDD red step) |
 | 2026-12-27 | `python -m pytest -q` | 303 passed, 4 deselected |
 | 2026-12-27 | Real phone message with the real sender | Meta accepted the reply (HTTP 200), then reported it `failed` with 131031; code and reason stored |
+| 2026-12-27 | `python -m pytest -q` (1.3C, before implementation) | 5 collection errors (expected TDD red step) |
+| 2026-12-27 | `python -m pytest -q` | 357 passed, 4 deselected |
+| 2026-12-27 | Token-leak test with the protection removed on purpose | 4 of 6 cases failed, as they should; restored, all pass |
+| 2026-12-27 | Real phone with Telegram | `/start`, a question and a sticker all answered; no private data in the logs |
 
 ## Known issues
 
-- **Replies are not delivered yet:** Meta has locked the test account (error 131031). Receiving works.
+- **WhatsApp replies are not delivered:** Meta requires business verification with business documents before the account may send (error 131031). Receiving works. Telegram is used for real replies instead.
+- Telegram messages are answered one at a time, so a slow answer delays the next user.
+- Anyone who finds the Telegram bot can use it. Rate limiting is needed once answers cost LLM quota (Phase 5).
 - Not yet seen with the real Meta: duplicate or out-of-order deliveries. Tests cover both.
 - Meta's temporary access token expires within hours. Longer use needs a system user token.
 - Replies longer than 4096 characters are not split. To handle in 1.4.
@@ -110,3 +117,4 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | pgvector inside PostgreSQL, async SQLAlchemy, Alembic, no vector index yet | See ADR-006 in DECISIONS.md |
 | Save, acknowledge, then process; duplicates decided by a unique constraint | See ADR-007 in DECISIONS.md |
 | Retry a send only when nothing can have been sent; delivery statuses only move forward | See ADR-008 in DECISIONS.md |
+| Telegram as a second channel, by long polling, sharing one inbox | See ADR-009 in DECISIONS.md |

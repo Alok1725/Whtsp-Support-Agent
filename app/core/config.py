@@ -5,6 +5,7 @@ Priority, highest first: constructor arguments, environment variables, the
 declared; other keys in `.env` (such as GEMINI_API_KEY) are ignored for now.
 """
 
+import re
 from typing import Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -48,6 +49,9 @@ class Settings(BaseSettings):
     # Meta's ID of our number, not the number itself. It becomes part of a URL.
     whatsapp_phone_number_id: str | None = Field(default=None, pattern=r"^[0-9]+$")
 
+    # Issued by @BotFather. Setting it switches the Telegram channel on.
+    telegram_bot_token: SecretStr | None = None
+
     @property
     def database_url(self) -> URL | None:
         """The SQLAlchemy URL, or None when no password is configured."""
@@ -79,12 +83,24 @@ class Settings(BaseSettings):
         return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator(
-        "postgres_password", "whatsapp_verify_token", "whatsapp_app_secret", "whatsapp_access_token"
+        "postgres_password",
+        "whatsapp_verify_token",
+        "whatsapp_app_secret",
+        "whatsapp_access_token",
+        "telegram_bot_token",
     )
     @classmethod
     def _blank_means_missing(cls, value: SecretStr | None) -> SecretStr | None:
         # An empty secret must never count as a configured one.
         return value if value and value.get_secret_value().strip() else None
+
+    @field_validator("telegram_bot_token")
+    @classmethod
+    def _telegram_token_fits_a_url(cls, value: SecretStr | None) -> SecretStr | None:
+        # It becomes part of every request's URL.
+        if value and not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", value.get_secret_value()):
+            raise ValueError("not a bot token; expected <digits>:<letters>, as @BotFather sends it")
+        return value
 
     @field_validator("log_level", mode="before")
     @classmethod

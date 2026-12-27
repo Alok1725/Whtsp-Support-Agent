@@ -12,9 +12,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.database.models import InboundMessage, MessageDelivery
 from app.main import create_app
+from app.messaging import MockSender, SendError
 from app.services.inbox import Inbox
 from app.services.replies import PLACEHOLDER, TEXT_ONLY_NOTICE
-from app.whatsapp.client import MockWhatsAppClient, SendError
+from app.telegram.updates import parse_updates
 from app.whatsapp.payload import IncomingMessage, StatusUpdate
 from app.whatsapp.signature import sign
 from tests.payloads import (
@@ -27,6 +28,8 @@ from tests.payloads import (
     to_bytes,
     webhook,
 )
+from tests.telegram_payloads import CHAT_ID
+from tests.telegram_payloads import update as update_message
 
 pytestmark = pytest.mark.integration
 
@@ -45,13 +48,13 @@ async def sessions(alembic_config) -> AsyncIterator[async_sessionmaker]:
 
 
 @pytest.fixture
-def whatsapp() -> MockWhatsAppClient:
-    return MockWhatsAppClient()
+def whatsapp() -> MockSender:
+    return MockSender()
 
 
 @pytest.fixture
 def inbox(sessions, whatsapp) -> Inbox:
-    return Inbox(sessions, whatsapp)
+    return Inbox(sessions, {"whatsapp": whatsapp})
 
 
 async def rows(sessions) -> list[InboundMessage]:
@@ -61,7 +64,7 @@ async def rows(sessions) -> list[InboundMessage]:
 
 @pytest.mark.anyio
 async def test_message_is_stored_and_answered(sessions, inbox, whatsapp) -> None:
-    ids = await inbox.store([incoming("When does the hostel close?")])
+    ids = await inbox.store("whatsapp", [incoming("When does the hostel close?")])
     assert [row.status for row in await rows(sessions)] == ["received"]
     await inbox.process_all(ids)
     [row] = await rows(sessions)
@@ -72,22 +75,22 @@ async def test_message_is_stored_and_answered(sessions, inbox, whatsapp) -> None
 
 @pytest.mark.anyio
 async def test_a_redelivered_message_is_stored_once(sessions, inbox) -> None:
-    assert len(await inbox.store([incoming()])) == 1
-    assert await inbox.store([incoming()]) == []
-    assert len(await inbox.store([incoming(id="new"), incoming(id="new")])) == 1
+    assert len(await inbox.store("whatsapp", [incoming()])) == 1
+    assert await inbox.store("whatsapp", [incoming()]) == []
+    assert len(await inbox.store("whatsapp", [incoming(id="new"), incoming(id="new")])) == 1
     assert len(await rows(sessions)) == 2
 
 
 @pytest.mark.anyio
 async def test_simultaneous_duplicates_are_stored_once(sessions, inbox) -> None:
-    results = await asyncio.gather(*(inbox.store([incoming()]) for _ in range(5)))
+    results = await asyncio.gather(*(inbox.store("whatsapp", [incoming()]) for _ in range(5)))
     assert sum(len(ids) for ids in results) == 1
     assert len(await rows(sessions)) == 1
 
 
 @pytest.mark.anyio
 async def test_processing_twice_at_once_sends_one_reply(inbox, whatsapp) -> None:
-    ids = await inbox.store([incoming()])
+    ids = await inbox.store("whatsapp", [incoming()])
     await asyncio.gather(*(inbox.process_all(ids) for _ in range(5)))
     assert len(whatsapp.sent) == 1
 
@@ -98,14 +101,14 @@ async def test_processing_twice_at_once_sends_one_reply(inbox, whatsapp) -> None
     [("image", "answered", [TEXT_ONLY_NOTICE]), ("reaction", "ignored", [])],
 )
 async def test_messages_without_text(sessions, inbox, whatsapp, message_type, status, replies) -> None:
-    await inbox.process_all(await inbox.store([incoming(type=message_type, text=None)]))
+    await inbox.process_all(await inbox.store("whatsapp", [incoming(type=message_type, text=None)]))
     assert [row.status for row in await rows(sessions)] == [status]
     assert [sent.text for sent in whatsapp.sent] == replies
 
 
 @pytest.mark.anyio
 async def test_a_failed_send_is_recorded_and_does_not_stop_the_rest(sessions) -> None:
-    class FailsOnce(MockWhatsAppClient):
+    class FailsOnce(MockSender):
         calls = 0
 
         async def send_text(self, *args, **kwargs) -> str:
@@ -114,14 +117,14 @@ async def test_a_failed_send_is_recorded_and_does_not_stop_the_rest(sessions) ->
                 raise ConnectionError("network down")
             return await super().send_text(*args, **kwargs)
 
-    inbox = Inbox(sessions, FailsOnce())
-    await inbox.process_all(await inbox.store([incoming(id="1"), incoming(id="2")]))
+    inbox = Inbox(sessions, {"whatsapp": FailsOnce()})
+    await inbox.process_all(await inbox.store("whatsapp", [incoming(id="1"), incoming(id="2")]))
     assert [row.status for row in await rows(sessions)] == ["failed", "answered"]
 
 
 @pytest.mark.anyio
 async def test_recovery_answers_messages_left_by_a_crash(sessions, inbox, whatsapp) -> None:
-    await inbox.store([incoming(id="never-started"), incoming(id="crashed-long-ago"),
+    await inbox.store("whatsapp", [incoming(id="never-started"), incoming(id="crashed-long-ago"),
                        incoming(id="in-progress-now"), incoming(id="done")])
     async with sessions.begin() as session:
         for message_id, status, age in [("crashed-long-ago", "processing", "10 minutes"),
@@ -130,7 +133,7 @@ async def test_recovery_answers_messages_left_by_a_crash(sessions, inbox, whatsa
             await session.execute(
                 text("UPDATE inbound_messages SET status = :status, "
                      "claimed_at = now() - CAST(CAST(:age AS text) AS interval) "
-                     "WHERE whatsapp_message_id = :id"),
+                     "WHERE external_message_id = :id"),
                 {"status": status, "age": age, "id": message_id},
             )
     await inbox.recover()
@@ -140,7 +143,7 @@ async def test_recovery_answers_messages_left_by_a_crash(sessions, inbox, whatsa
 @pytest.mark.anyio
 async def test_the_database_refuses_a_message_without_a_sender(sessions) -> None:
     async with sessions() as session:
-        session.add(InboundMessage(whatsapp_message_id="x", message_type="text",
+        session.add(InboundMessage(channel="whatsapp", external_message_id="x", message_type="text",
                                    sent_at=incoming().sent_at))
         with pytest.raises(IntegrityError):
             await session.flush()
@@ -165,12 +168,12 @@ async def test_the_whole_path_over_http(sessions, test_settings, restore_logging
 
 @pytest.mark.anyio
 async def test_metas_reason_for_a_refusal_is_recorded(sessions) -> None:
-    class Refuses(MockWhatsAppClient):
+    class Refuses(MockSender):
         async def send_text(self, *args, **kwargs) -> str:
             raise SendError("Token expired.", code=190)
 
-    inbox = Inbox(sessions, Refuses())
-    await inbox.process_all(await inbox.store([incoming()]))
+    inbox = Inbox(sessions, {"whatsapp": Refuses()})
+    await inbox.process_all(await inbox.store("whatsapp", [incoming()]))
     [row] = await rows(sessions)
     assert (row.status, row.failure_code, row.failure_reason) == ("failed", 190, "Token expired.")
 
@@ -226,3 +229,37 @@ async def test_simultaneous_statuses_do_not_overwrite_a_later_one(sessions, inbo
     await asyncio.gather(*(inbox.record_statuses([update(status)])
                            for status in ["sent", "read", "delivered", "sent", "delivered"]))
     assert [row[1] for row in await deliveries(sessions)] == ["read"]
+
+
+# --- Two channels --------------------------------------------------------------
+
+
+@pytest.mark.anyio
+async def test_each_channel_is_answered_by_its_own_sender(sessions) -> None:
+    whatsapp, telegram = MockSender(), MockSender()
+    inbox = Inbox(sessions, {"whatsapp": whatsapp, "telegram": telegram})
+    ids = await inbox.store("whatsapp", [incoming()])
+    ids += await inbox.store("telegram", parse_updates([update_message("Hi")]).messages)
+    await inbox.process_all(ids)
+    assert [sent.reply_to for sent in whatsapp.sent] == [MESSAGE_ID]
+    assert [(sent.reply_to, sent.recipient.user_id) for sent in telegram.sent] == [
+        (f"{CHAT_ID}:7", str(CHAT_ID))]
+    assert [(row.channel, row.status) for row in await rows(sessions)] == [
+        ("whatsapp", "answered"), ("telegram", "answered")]
+
+
+@pytest.mark.anyio
+async def test_the_same_id_on_two_channels_is_two_messages(sessions, inbox) -> None:
+    assert len(await inbox.store("whatsapp", [incoming(id="1:1")])) == 1
+    assert len(await inbox.store("telegram", [incoming(id="1:1")])) == 1
+    assert await inbox.store("telegram", [incoming(id="1:1")]) == []
+
+
+@pytest.mark.anyio
+async def test_messages_of_a_switched_off_channel_wait(sessions, inbox, whatsapp) -> None:
+    # For example TELEGRAM_BOT_TOKEN was removed: answer them when it is back.
+    ids = await inbox.store("telegram", [incoming()])
+    await inbox.process_all(ids)
+    await inbox.recover()
+    assert [row.status for row in await rows(sessions)] == ["received"]
+    assert len(whatsapp.sent) == 0

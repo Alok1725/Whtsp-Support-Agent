@@ -63,6 +63,10 @@ def configure_logging(level: str, stream: TextIO | None = None) -> None:
         logger.handlers.clear()
         logger.propagate = True
 
+    # The HTTP client logs full URLs, and Telegram's contain the bot token.
+    for name in ("httpx2", "httpcore2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+
     # Switch Uvicorn's access log off: it prints the query string, which can hold
     # secrets. RequestContextMiddleware logs the path only instead.
     access = logging.getLogger("uvicorn.access")

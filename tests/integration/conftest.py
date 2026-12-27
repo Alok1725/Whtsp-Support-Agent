@@ -22,13 +22,14 @@ def test_settings() -> Settings:
     settings = Settings()
     if settings.postgres_password is None:
         pytest.skip("POSTGRES_PASSWORD is not set")
-    # Always a separate database: the tests drop and recreate it. Always the mock:
-    # the developer's .env may select the real sender.
+    # Always a separate database: the tests drop and recreate it. Never the
+    # developer's real senders: a test must not message anyone.
     return settings.model_copy(
         update={
             "postgres_db": f"{settings.postgres_db}_test",
             "whatsapp_sender": "mock",
             "whatsapp_access_token": None,
+            "telegram_bot_token": None,
         }
     )
 

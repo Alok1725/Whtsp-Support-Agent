@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.services.replies import PLACEHOLDER, TEXT_ONLY_NOTICE, choose_reply
+from app.services.replies import PLACEHOLDER, TEXT_ONLY_NOTICE, WELCOME, choose_reply
 
 pytestmark = pytest.mark.unit
 
@@ -12,6 +12,9 @@ pytestmark = pytest.mark.unit
     [
         ("text", "When does the hostel close?", PLACEHOLDER),
         ("text", "   ", None),
+        ("text", "/start", WELCOME),
+        ("text", "/start from-a-link", WELCOME),
+        ("text", "/started late?", PLACEHOLDER),
         ("text", None, None),
         ("image", None, TEXT_ONLY_NOTICE),
         ("audio", None, TEXT_ONLY_NOTICE),

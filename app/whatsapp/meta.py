@@ -9,19 +9,15 @@ Only failures that certainly sent nothing are retried:
 """
 
 import asyncio
-import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx2
 
-from app.whatsapp.client import Recipient, SendError
-
-logger = logging.getLogger(__name__)
+from app.messaging import Recipient, SendError, retry_temporary
 
 GRAPH_API = "https://graph.facebook.com/v27.0"
 TIMEOUT_SECONDS = 10.0
-RETRY_DELAYS = (1.0, 4.0)  # Our choice: Meta documents no interval.
 
 # Codes for which Meta's error reference says to try again.
 TEMPORARY_CODES = frozenset(
@@ -69,15 +65,7 @@ class MetaWhatsAppClient:
             "type": "text",
             "text": {"body": text},
         }
-        for delay in RETRY_DELAYS:
-            try:
-                return await self._send_once(body)
-            except SendError as error:
-                if not error.temporary:
-                    raise
-                logger.warning("send_retried", extra={"error_code": error.code, "delay_s": delay})
-            await self._sleep(delay)
-        return await self._send_once(body)
+        return await retry_temporary(lambda: self._send_once(body), self._sleep)
 
     async def _send_once(self, body: dict[str, Any]) -> str:
         try:

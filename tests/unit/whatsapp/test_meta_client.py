@@ -5,8 +5,8 @@ import json
 import httpx2
 import pytest
 
-from app.whatsapp.client import Recipient, SendError
-from app.whatsapp.meta import RETRY_DELAYS, MetaWhatsAppClient
+from app.messaging import RETRY_DELAYS, Recipient, SendError
+from app.whatsapp.meta import MetaWhatsAppClient
 from tests.payloads import MESSAGE_ID, PHONE, USER_ID
 
 pytestmark = [pytest.mark.unit, pytest.mark.anyio]

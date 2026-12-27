@@ -26,7 +26,8 @@ def get_settings(request: Request) -> Settings:
 
 
 def get_inbox(request: Request) -> Inbox | None:
-    return request.app.state.inbox
+    # The inbox also serves Telegram, so it can exist without a WhatsApp sender.
+    return request.app.state.inbox if request.app.state.whatsapp else None
 
 
 def _require(secret: SecretStr | None) -> str:
@@ -80,7 +81,7 @@ async def receive_webhook(
     #    messages would count as duplicates and never be processed.
     try:
         await inbox.record_statuses(webhook.statuses)
-        new_ids = await inbox.store(webhook.messages)
+        new_ids = await inbox.store("whatsapp", webhook.messages)
     except Exception as error:
         logger.error("webhook_store_failed", extra={"error_type": type(error).__name__})
         raise HTTPException(503, "Temporarily unavailable") from None
