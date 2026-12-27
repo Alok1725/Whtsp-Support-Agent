@@ -1,6 +1,6 @@
 # Progress Tracker
 
-_Last updated: 2026-12-27_
+_Last updated: 2026-12-28_
 
 ## Completed milestones
 
@@ -22,16 +22,16 @@ _Last updated: 2026-12-27_
 | 2.1 LangGraph workflow | 2026-12-27 | `app/workflow/`: typed state, 7 nodes, conditional routing, rule-based intents, one error handler. LangSmith tracing switched off in code |
 | 2.2 Answer validation | 2026-12-27 | `app/rag/grounding.py`: quotes and numbers checked in code, one retry, then an honest refusal. JSON output, partial answers marked, time per step logged, migration 0007 |
 | 2.3 Human escalation | 2026-12-27 | `escalations` table (migration 0008), `app/services/escalations.py`, node `escalate`, staff endpoints under `/admin` with a key. A person is offered at most once a day |
+| 2.4 Conversation memory (**completes Phase 2**) | 2026-12-28 | `app/services/history.py`, two merged searches for follow-ups, `app/services/retention.py` deletes messages after 30 days, migration 0009 |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 2: workflow, escalation, memory.** 2.1 to 2.3 are complete. Planned: 2.4 conversation memory.
+**Phase 2 (workflow, escalation, memory) is complete.** Next: Phase 3, hybrid search.
 
 ## Pending
 
-- Phase 2: conversation memory (2.4)
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
 - Phase 4: Evaluation framework
 - Phase 5: Security and guardrails
@@ -100,6 +100,13 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | 2026-12-27 | Ten faults put into escalation on purpose | All 10 caught |
 | 2026-12-27 | Real server and Gemini, simulated messages and staff requests | Offer once, one case, reply sent, second reply 409, no key 401; no secrets or message text in the logs |
 | 2026-12-28 | Real phone with Telegram, staff side in `/docs` | 4 of 4 messages correct (offer once, one case, second request recognised); the staff reply was delivered and resolved the case; closing it again gave 409; no errors in the log |
+| 2026-12-28 | Search for follow-ups, real embeddings | Message alone 3 of 5, joined 5 of 5 but 47 of 56 changes of topic, both merged 5 of 5 and 56 of 56 |
+| 2026-12-28 | `python -m pytest -q` (2.4, before implementation) | 4 collection errors (expected TDD red step) |
+| 2026-12-28 | `python -m pytest -q` (first implementation) | 3 failed: the merge put the wrong passage first; two mistakes in the tests; fixed |
+| 2026-12-28 | `python -m pytest -q` | 601 passed, 4 deselected |
+| 2026-12-28 | Eleven faults put into memory, search and deletion on purpose | All 11 caught |
+| 2026-12-28 | Real server and Gemini, simulated conversation | 9 of 9 handled correctly: 4 follow-ups, 2 changes of topic; "yes" after the offer opened a case; no message text in the log |
+| 2026-12-28 | Real phone with Telegram (2.4) | 5 of 5 correct: 3 follow-ups, 1 change of topic. Three replies took 1.7-3.1 s, **two took 34 s**, spent in the Gemini chat call; no errors in the log |
 
 ## Known issues
 
@@ -114,13 +121,15 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 - "I don't want to talk to a human" is taken for a request and opens a case.
 - Staff share one key, and wrong attempts are not limited (Phase 5).
 - Users who misuse the escalation are not detected. Possible: a limit of cases per day, or muting by staff. To be decided.
-- Some answers are slow (2 of 13 took 4.9 and 6.5 s). Measured in 2.2: the time is spent in the Gemini chat call (4.5 and 5.7 s), not in the search (under 30 ms). Whether the SDK repeated an attempt isn't recorded.
+- Some answers are slow (2 of 13 took 4.9 and 6.5 s). Measured in 2.2: the time is spent in the Gemini chat call (4.5 and 5.7 s), not in the search (under 30 ms). In the 2.4 phone test two calls took 32 and 33 s. Memory is not the cause: another question with as much context took 0.6 s. A timeout (20 s) is not retried, so the SDK probably repeated the request after a temporary error, but attempts are not logged. Needed: log each attempt and limit the total time. On Telegram such a call also delays every other user.
 - Intents are recognised by English rules. Everything else counts as a question.
 - Not yet seen with the real Meta: duplicate or out-of-order deliveries. Tests cover both.
 - Meta's temporary access token expires within hours. Longer use needs a system user token.
 - `failed` messages are not retried automatically, and recovery runs only at startup.
 - PostgreSQL's own log prints the values of a row that it rejects, which can include message text. Seen with test data; to be handled before real use (Phase 5).
-- Stored messages are never deleted. A retention rule is needed before real use (Phase 2/5).
+- ~~Stored messages are never deleted.~~ **Resolved in 2.4:** deleted after 30 days. Users can't request deletion themselves yet (Phase 5).
+- Several follow-ups in a row without a subject can lose their topic: the search uses only the last two questions.
+- A question with context embeds two texts, so 500 questions use the whole daily embedding quota.
 - Gemini free-tier quota is tight. Mitigations are recorded in ADR-002 and the decision table below.
 - Free-tier limits (AI Studio, 2026-12-21): Flash-Lite 15 RPM / 250K TPM / **500 RPD**; Embedding 2: 100 RPM / 30K TPM / 1K RPD. Phase 4 must budget chat calls.
 - Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. To be measured in Phase 3.
@@ -156,3 +165,4 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | LangGraph for the steps from message to reply; intents by rules; delivery stays in the inbox | See ADR-011 in DECISIONS.md |
 | Quotes and numbers of each answer checked by code, one retry, then refusal | See ADR-012 in DECISIONS.md |
 | Escalation is a saved case, answered through endpoints with a key | See ADR-013 in DECISIONS.md |
+| Short-term memory with two merged searches; messages deleted after 30 days | See ADR-014 in DECISIONS.md |

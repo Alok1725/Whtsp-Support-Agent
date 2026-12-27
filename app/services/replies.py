@@ -6,6 +6,7 @@ from typing import Literal, Protocol
 from app.llm.base import Generation
 from app.rag.grounding import Verdict
 from app.rag.retrieval import Passage
+from app.services.history import Context
 
 EscalationReason = Literal["user_request", "unconfirmed"]
 
@@ -66,6 +67,8 @@ class Reply:
 
 
 class Responder(Protocol):
-    async def reply(self, message_type: str, text: str | None) -> Reply | None:
+    async def reply(
+        self, message_type: str, text: str | None, context: Context = Context()
+    ) -> Reply | None:
         """None means: send nothing."""
         ...

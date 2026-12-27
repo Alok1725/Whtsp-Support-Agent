@@ -13,6 +13,7 @@ case, delivers the reply, and handles duplicates and crashes. If a node raises, 
 
 import logging
 import time
+from collections.abc import Sequence
 from typing import Literal, Protocol
 
 import langsmith
@@ -24,8 +25,9 @@ from app.rag.grounding import Draft, check
 from app.rag.prompt import SYSTEM_INSTRUCTION, add_correction, build_prompt
 from app.rag.retrieval import KnowledgeBaseEmpty, Passage
 from app.services import replies
+from app.services.history import Context
 from app.services.replies import Answer, Failure, Reply
-from app.workflow.intent import classify
+from app.workflow.intent import accepts_offer, classify
 from app.workflow.state import State
 
 logger = logging.getLogger(__name__)
@@ -33,6 +35,8 @@ logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 2  # Each one costs a chat call.
 # The longest path has 10 steps. LangGraph's own limit is about 10,000.
 MAX_STEPS = 15
+# Measured in 2.4: with one, "And Saturday?" after "And on Sunday?" loses its subject.
+SEARCHED_TURNS = 2
 
 _ANSWER_SCHEMA = Draft.model_json_schema()
 
@@ -43,7 +47,7 @@ _DIRECT_REPLIES = {
 
 
 class PassageFinder(Protocol):
-    async def find(self, question: str) -> list[Passage]: ...
+    async def find(self, question: str, earlier: Sequence[str] = ()) -> list[Passage]: ...
 
 
 class Workflow:
@@ -80,7 +84,9 @@ class Workflow:
         graph.add_edge("escalate", END)
         self.graph = graph.compile()
 
-    async def reply(self, message_type: str, text: str | None) -> Reply | None:
+    async def reply(
+        self, message_type: str, text: str | None, context: Context = Context()
+    ) -> Reply | None:
         """The reply, or None for messages that need none (such as reactions)."""
         started = time.perf_counter()
         state: State = {}
@@ -88,7 +94,7 @@ class Workflow:
         step_started = started
         # "values" is the whole state, "updates" names the node that just finished.
         async for mode, data in self.graph.astream(
-            {"message_type": message_type, "text": text},
+            {"message_type": message_type, "text": text, "context": context},
             {"recursion_limit": MAX_STEPS},
             stream_mode=["values", "updates"],
         ):
@@ -130,6 +136,8 @@ class Workflow:
         return {"question": question}
 
     async def _classify(self, state: State) -> State:
+        if state["context"].human_offered and accepts_offer(state["question"]):
+            return {"intent": "human_request"}
         return {"intent": classify(state["question"])}
 
     async def _reply_directly(self, state: State) -> State:
@@ -144,10 +152,12 @@ class Workflow:
     async def _retrieve(self, state: State) -> State:
         if self._retriever is None:
             raise LLMError("GEMINI_API_KEY is not set.")
-        return {"passages": await self._retriever.find(state["question"])}
+        earlier = [turn.question for turn in state["context"].turns[-SEARCHED_TURNS:]]
+        return {"passages": await self._retriever.find(state["question"], earlier)}
 
     async def _prepare(self, state: State) -> State:
-        return {"prompt": build_prompt(state["question"], state["passages"])}
+        turns = state["context"].turns
+        return {"prompt": build_prompt(state["question"], state["passages"], turns)}
 
     async def _generate(self, state: State) -> State:
         prompt = state["prompt"]
@@ -158,7 +168,9 @@ class Workflow:
 
     async def _check(self, state: State) -> State:
         raw = state["generations"][-1].text
-        verdict = check(raw, state["question"], state["passages"])
+        # Numbers the user wrote may be repeated. Our own earlier replies prove nothing.
+        asked = " ".join([*(turn.question for turn in state["context"].turns), state["question"]])
+        verdict = check(raw, asked, state["passages"])
         if verdict.result == "rejected":
             logger.warning("answer_rejected", extra={"problem": verdict.problem})
         return {"verdict": verdict}
@@ -221,6 +233,7 @@ def _log(state: State, duration_ms: int, steps_ms: dict[str, int]) -> None:
             "result": answer.verdict.result,
             "problem": answer.verdict.problem,
             "attempts": len(answer.generations),
+            "earlier_questions": len(state["context"].turns),
             "best_score": round(answer.passages[0].score, 3),
             "input_tokens": sum(item.input_tokens for item in answer.generations),
             "output_tokens": sum(item.output_tokens for item in answer.generations),

@@ -6,6 +6,7 @@ from typing import Annotated, TypedDict
 from app.llm.base import Generation
 from app.rag.grounding import Verdict
 from app.rag.retrieval import Passage
+from app.services.history import Context
 from app.services.replies import Answer, EscalationReason, Failure
 from app.workflow.intent import Intent
 
@@ -13,6 +14,7 @@ from app.workflow.intent import Intent
 class State(TypedDict, total=False):
     message_type: str  # Input.
     text: str | None  # Input.
+    context: Context  # Input: what the same user said just before.
     question: str  # validate: the cleaned text, only if it deserves more work.
     intent: Intent  # classify
     passages: list[Passage]  # retrieve

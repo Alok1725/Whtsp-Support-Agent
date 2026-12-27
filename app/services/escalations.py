@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.database.models import Escalation, InboundMessage
 from app.messaging import Channel, MessageSender, Recipient, SendError
 from app.schemas.admin import Case, CaseDetails, ConversationMessage
+from app.services.history import SENDER, sender_of
 from app.services.replies import FROM_STAFF, EscalationReason
 
 logger = logging.getLogger(__name__)
@@ -32,9 +33,6 @@ MAX_LISTED = 100
 
 ReplyOutcome = Literal["sent", "not_found", "not_open", "channel_off", "refused", "unknown"]
 CloseOutcome = Literal["closed", "not_found", "not_open"]
-
-# A WhatsApp user can have a user ID, a phone number or both.
-_SENDER = func.coalesce(InboundMessage.sender_user_id, InboundMessage.sender_phone)
 
 
 class Escalations:
@@ -55,7 +53,7 @@ class Escalations:
             .values(
                 inbound_message_id=message.id,
                 channel=message.channel,
-                sender=_sender(message),
+                sender=sender_of(message),
                 reason=reason,
             )
             .on_conflict_do_nothing()
@@ -69,7 +67,7 @@ class Escalations:
 
     async def offer_due(self, message: InboundMessage) -> bool:
         """Whether to offer a human: no unfinished case and no recent offer."""
-        sender = _sender(message)
+        sender = sender_of(message)
         unfinished = select(Escalation.id).where(
             Escalation.channel == message.channel,
             Escalation.sender == sender,
@@ -77,7 +75,7 @@ class Escalations:
         )
         offered = select(InboundMessage.id).where(
             InboundMessage.channel == message.channel,
-            _SENDER == sender,
+            SENDER == sender,
             InboundMessage.human_offered,
             InboundMessage.received_at > func.now() - OFFER_INTERVAL,
         )
@@ -105,7 +103,7 @@ class Escalations:
             if case is None:
                 return None
             own = select(InboundMessage).where(
-                InboundMessage.channel == case.channel, _SENDER == case.sender
+                InboundMessage.channel == case.channel, SENDER == case.sender
             )
             opened_by, newest_first = case.inbound_message_id, InboundMessage.id.desc()
             before = own.where(InboundMessage.id <= opened_by).limit(MESSAGES_BEFORE)
@@ -197,12 +195,6 @@ class Escalations:
                 return "not_open" if exists else "not_found"
         logger.info("escalation_resolved", extra={"case_id": case_id, "replied": False})
         return "closed"
-
-
-def _sender(message: InboundMessage) -> str | None:
-    """The same rule as `_SENDER`."""
-    user_id = message.sender_user_id
-    return message.sender_phone if user_id is None else user_id
 
 
 def _case(case: Escalation, body: str | None) -> dict[str, object]:

@@ -19,6 +19,10 @@ from app.llm.base import LanguageModel
 logger = logging.getLogger(__name__)
 
 TOP_K = 3
+# With earlier questions there are two searches. Measured in 2.4: the new question alone
+# misses follow-ups ("And on Sunday?"); joined with earlier ones it misses changes of
+# topic. The best two of each found all of both.
+TOP_K_EACH = 2
 
 
 class KnowledgeBaseEmpty(Exception):
@@ -55,17 +59,29 @@ class Retriever:
         self._sessions = sessions
         self._llm = llm
 
-    async def find(self, question: str) -> list[Passage]:
+    async def find(self, question: str, earlier: Sequence[str] = ()) -> list[Passage]:
         """Raises LLMError or KnowledgeBaseEmpty."""
+        texts = [question, " ".join([*earlier, question])] if earlier else [question]
+        limit = TOP_K_EACH if earlier else TOP_K
         # Before opening a session: this call is slow and needs no connection.
         started = time.perf_counter()
-        vector = await self._llm.embed_query(question)
+        vectors = await self._llm.embed_queries(texts)
         embedded = time.perf_counter()
         async with self._sessions() as session:
-            passages = await search(session, vector, model=self._llm.embedding_model, limit=TOP_K)
+            found = [
+                await search(session, vector, model=self._llm.embedding_model, limit=limit)
+                for vector in vectors
+            ]
+        # Rank by rank, the question alone first, each passage once.
+        merged: dict[tuple[str, int], Passage] = {}
+        for same_rank in zip(*found, strict=True):
+            for passage in same_rank:
+                merged.setdefault((passage.source_key, passage.chunk_index), passage)
+        passages = list(merged.values())
         logger.info(
             "passages_found",
             extra={
+                "searches": len(texts),
                 "embed_ms": round((embedded - started) * 1000),
                 "search_ms": round((time.perf_counter() - embedded) * 1000),
             },

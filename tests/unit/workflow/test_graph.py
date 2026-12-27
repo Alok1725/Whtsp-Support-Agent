@@ -12,6 +12,7 @@ from langsmith.utils import get_env_var
 from app.llm.base import Generation, LLMError
 from app.rag.retrieval import KnowledgeBaseEmpty
 from app.services import replies
+from app.services.history import Context, Turn
 from app.services.replies import MAX_QUESTION_CHARACTERS
 from app.workflow.graph import Workflow
 from app.workflow.state import State
@@ -25,7 +26,8 @@ ANSWER_PATH = ["validate", "classify", "retrieve", "prepare", "generate", "check
 async def run(workflow: Workflow, text: str | None, message_type: str = "text") -> tuple[list[str], State]:
     """The nodes that ran, in order, and what they wrote."""
     path, written = [], {}
-    async for update in workflow.graph.astream({"message_type": message_type, "text": text}, stream_mode="updates"):
+    start: State = {"message_type": message_type, "text": text, "context": Context()}
+    async for update in workflow.graph.astream(start, stream_mode="updates"):
         for node, values in update.items():
             path.append(node)
             written |= values or {}
@@ -76,7 +78,7 @@ async def test_nodes_write_only_known_fields() -> None:
     workflow = Workflow(FakeLLM(), FakeRetriever())
     known = set(State.__annotations__)
     for text in ("When?", "hi", "/start", "human"):
-        state: State = {"message_type": "text", "text": text}
+        state: State = {"message_type": "text", "text": text, "context": Context()}
         for node in (await run(workflow, text))[0]:
             written = await getattr(workflow, f"_{node}")(state)
             assert written and set(written) <= known, node
@@ -147,6 +149,49 @@ async def test_if_the_retry_fails_the_bot_is_unavailable() -> None:
     assert (reply.text, reply.failure.code) == (replies.UNAVAILABLE, 429)
 
 
+# --- Memory ----------------------------------------------------------------------
+
+
+EARLIER = Context([Turn(f"Question {n} about CS-30{n}?", f"Reply {n}.") for n in (1, 2, 3)])
+
+
+async def test_a_follow_up_is_answered_with_the_earlier_messages() -> None:
+    llm, retriever = FakeLLM(), FakeRetriever()
+    await Workflow(llm, retriever).reply("text", "And on Sunday?", EARLIER)
+    assert retriever.questions == ["And on Sunday?"]
+    assert retriever.earlier == [["Question 2 about CS-302?", "Question 3 about CS-303?"]]
+    [prompt] = llm.prompts
+    assert "<user>Question 1 about CS-301?</user>" in prompt and "<assistant>Reply 3.</assistant>" in prompt
+
+
+async def test_a_number_from_an_earlier_question_may_be_repeated() -> None:
+    llm = FakeLLM(draft("For CS-303, they close at 10 PM."))
+    assert (await Workflow(llm, FakeRetriever()).reply("text", "When?", EARLIER)).answer.verdict.result == "supported"
+    assert (await Workflow(llm, FakeRetriever()).reply("text", "When?")).answer.verdict.result == "rejected"
+
+
+@pytest.mark.security
+async def test_an_earlier_reply_is_not_evidence() -> None:
+    # Otherwise one wrong answer would prove the next one.
+    context = Context([Turn("When?", "Gates close at 9 PM.")])
+    for answer in (INVENTED, draft("They close at 9 PM.")):  # Quoted from the reply; only its number.
+        reply = await Workflow(FakeLLM(answer), FakeRetriever()).reply("text", "Sure?", context)
+        assert reply.answer.verdict.result == "rejected"
+
+
+@pytest.mark.parametrize("text", ["yes", "Yes please!", "yeah", "sure"])
+async def test_yes_accepts_the_offer_of_a_human(text) -> None:
+    llm = FakeLLM()
+    accepted = await Workflow(llm, FakeRetriever()).reply("text", text, Context(human_offered=True))
+    assert (accepted.intent, accepted.escalation, llm.prompts) == ("human_request", "user_request", [])
+    assert (await Workflow(llm, FakeRetriever()).reply("text", text)).intent == "question"
+
+
+async def test_after_an_offer_other_messages_are_still_questions() -> None:
+    for text in ("Yes, but when do the gates close?", "ok", "no"):
+        assert (await Workflow(FakeLLM(), FakeRetriever()).reply("text", text, Context(human_offered=True))).intent == "question"
+
+
 # --- Passing on to a human ---------------------------------------------------------
 
 
@@ -209,7 +254,7 @@ async def test_without_an_llm_the_bot_still_greets() -> None:
 async def test_shutting_down_stops_a_run_instead_of_failing_it() -> None:
     # Then the message stays "processing" and is answered after the restart.
     class Slow(FakeRetriever):
-        async def find(self, question):
+        async def find(self, question, earlier=()):
             await asyncio.sleep(30)
 
     task = asyncio.create_task(Workflow(FakeLLM(), Slow()).reply("text", "q"))

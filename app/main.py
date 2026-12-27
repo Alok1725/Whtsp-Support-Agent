@@ -22,6 +22,7 @@ from app.messaging import Channel, MessageSender, MockSender
 from app.rag.retrieval import Retriever
 from app.services.escalations import Escalations
 from app.services.inbox import Inbox
+from app.services.retention import delete_forever
 from app.telegram.client import TelegramClient
 from app.telegram.poller import poll_forever
 from app.whatsapp.meta import MetaWhatsAppClient
@@ -72,6 +73,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if app.state.inbox is not None:
         # In the background, so a long backlog doesn't delay startup.
         tasks.append(asyncio.create_task(app.state.inbox.recover()))
+        tasks.append(asyncio.create_task(delete_forever(app.state.sessions)))
         if app.state.telegram is not None:
             tasks.append(asyncio.create_task(poll_forever(app.state.telegram, app.state.inbox)))
     yield
@@ -120,6 +122,7 @@ def create_app(settings: Settings | None = None, *, llm: LanguageModel | None = 
     app.state.inbox = app.state.escalations = None
     if app.state.engine is not None and senders:
         sessions = async_sessionmaker(app.state.engine, expire_on_commit=False)
+        app.state.sessions = sessions
         retriever = Retriever(sessions, app.state.llm) if app.state.llm else None
         app.state.escalations = Escalations(sessions, senders)
         workflow = Workflow(app.state.llm, retriever)

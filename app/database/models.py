@@ -85,6 +85,13 @@ class InboundMessage(Base):
         CheckConstraint("channel IN ('whatsapp', 'telegram')", name="known_channel"),
         # This is what makes repeated deliveries harmless.
         UniqueConstraint("channel", "external_message_id"),
+        # One user's latest messages. The same expression as `SENDER` in services/history.py.
+        Index(
+            "ix_inbound_messages_sender",
+            "channel",
+            text("coalesce(sender_user_id, sender_phone)"),
+            "id",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)

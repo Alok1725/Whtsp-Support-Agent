@@ -1,58 +1,23 @@
 """Passing conversations on to the staff, against a real PostgreSQL."""
 
 import asyncio
-from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import select, text
+from sqlalchemy import select
 
-from app.database.models import Escalation, InboundMessage
+from app.database.models import InboundMessage
 from app.main import create_app
 from app.messaging import MockSender, SendError
 from app.services import replies
 from app.services.escalations import Escalations
-from app.services.inbox import Inbox
-from app.telegram.updates import TelegramMessage
-from app.workflow.graph import Workflow
-from tests.fakes import INVENTED, NOTHING_FOUND, FakeLLM, FakeRetriever, draft
+from tests.fakes import INVENTED, FakeLLM, draft
+from tests.integration.desk import Desk
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
-NOW = datetime(2026, 12, 27, tzinfo=UTC)
 NOT_FOUND_WITH_OFFER = f"{replies.NOT_FOUND}\n\n{replies.OFFER_HUMAN}"
-
-
-class Desk:
-    """A bot with one channel, and what the staff can do."""
-
-    def __init__(self, sessions, sender: MockSender | None = None, answers: tuple[str, ...] = (NOTHING_FOUND,)):
-        self.sessions = sessions
-        self.sender = sender or MockSender()
-        self.escalations = Escalations(sessions, {"telegram": self.sender})
-        self.inbox = Inbox(sessions, {"telegram": self.sender},
-                           Workflow(FakeLLM(*answers), FakeRetriever()), self.escalations)
-        self.count = 0
-
-    async def receive(self, content: str, user: str = "1") -> int:
-        self.count += 1
-        message = TelegramMessage(f"{user}:{self.count}", user, "text", content, NOW)
-        [message_id] = await self.inbox.store("telegram", [message])
-        return message_id
-
-    async def say(self, content: str, user: str = "1") -> str:
-        """Send a message to the bot; return its reply."""
-        await self.inbox.process_all([await self.receive(content, user)])
-        return self.sender.sent[-1].text
-
-    async def cases(self) -> list[Escalation]:
-        async with self.sessions() as session:
-            return list(await session.scalars(select(Escalation).order_by(Escalation.id)))
-
-    async def run_sql(self, statement: str) -> None:
-        async with self.sessions.begin() as session:
-            await session.execute(text(statement))
 
 
 @pytest.fixture

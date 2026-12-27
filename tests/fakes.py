@@ -54,10 +54,10 @@ class FakeLLM:
         self.embedded += [text for _, text in passages]
         return [word_vector(f"{title} {text}") for title, text in passages]
 
-    async def embed_query(self, question: str) -> list[float]:
+    async def embed_queries(self, questions: Sequence[str]) -> list[list[float]]:
         if self.embed_error:
             raise self.embed_error
-        return word_vector(question)
+        return [word_vector(question) for question in questions]
 
     async def generate(self, system_instruction: str, prompt: str, *, schema: dict[str, Any]) -> Generation:
         self.prompts.append(prompt)
@@ -78,9 +78,11 @@ class FakeRetriever:
     def __init__(self, error: Exception | None = None) -> None:
         self.error = error
         self.questions: list[str] = []
+        self.earlier: list[list[str]] = []
 
-    async def find(self, question: str) -> list[Passage]:
+    async def find(self, question: str, earlier: Sequence[str] = ()) -> list[Passage]:
         self.questions.append(question)
+        self.earlier.append(list(earlier))
         if self.error:
             raise self.error
         return PASSAGES

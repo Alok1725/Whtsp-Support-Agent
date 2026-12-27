@@ -56,7 +56,8 @@ def failure(code: int) -> tuple[int, dict]:
 async def test_a_question_and_documents_get_different_task_prefixes() -> None:
     google = FakeGoogle(vectors)
     gemini = google.client()
-    assert len(await gemini.embed_query("When?")) == 768
+    [vector] = await gemini.embed_queries(["When?"])
+    assert len(vector) == 768
     assert len(await gemini.embed_documents([("Hostel", "Gates close."), ("Fees", "Pay.")])) == 2
     texts = [[item["content"]["parts"][0]["text"] for item in google.body(i)["requests"]] for i in (0, 1)]
     assert texts == [["task: search result | query: When?"],
@@ -74,7 +75,7 @@ async def test_documents_are_sent_in_batches() -> None:
 @pytest.mark.parametrize("body", [{"embeddings": []}, {"embeddings": [{"values": [0.5] * 10}]}, {}])
 async def test_unusable_embeddings_are_an_error(body) -> None:
     with pytest.raises(LLMError):
-        await FakeGoogle((200, body)).client().embed_query("When?")
+        await FakeGoogle((200, body)).client().embed_queries(["When?"])
 
 
 async def test_generating_an_answer() -> None:
@@ -94,7 +95,7 @@ async def test_an_empty_answer_is_an_error() -> None:
 
 
 OPERATIONS = {
-    "embed": lambda gemini: gemini.embed_query("q"),
+    "embed": lambda gemini: gemini.embed_queries(["q"]),
     "chat": lambda gemini: gemini.generate("s", "p", schema=SCHEMA),
 }
 

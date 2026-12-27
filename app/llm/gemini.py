@@ -57,9 +57,9 @@ class Gemini:
     # gemini-embedding-2 is told the task by a text prefix. Questions and
     # documents get different ones (asymmetric retrieval).
 
-    async def embed_query(self, question: str) -> list[float]:
-        [vector] = await self._embed([f"task: search result | query: {question}"])
-        return vector
+    async def embed_queries(self, questions: Sequence[str]) -> list[list[float]]:
+        """One request, but each question counts towards the quota."""
+        return await self._embed([f"task: search result | query: {text}" for text in questions])
 
     async def embed_documents(self, passages: Sequence[tuple[str, str]]) -> list[list[float]]:
         texts = [f"title: {title} | text: {text}" for title, text in passages]

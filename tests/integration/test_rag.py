@@ -125,6 +125,17 @@ async def test_without_documents_nothing_can_be_found(sessions) -> None:
         await Retriever(sessions, FakeLLM()).find("When?")
 
 
+async def test_a_follow_up_is_also_searched_with_the_earlier_questions(sessions) -> None:
+    texts = {"gates": "hostel gates close ten", "sunday": "sunday mess lunch", "fees": "fees july",
+             "library": "library books", "sport": "sport hall"}
+    await ingest(sessions, FakeLLM(), [SourceDocument(key, key, text) for key, text in texts.items()])
+    retriever = Retriever(sessions, FakeLLM())
+    assert len(await retriever.find("sunday?")) == 3
+    found = [passage.source_key for passage in await retriever.find("sunday?", ["When do the hostel gates close?"])]
+    assert found[0] == "sunday" and "gates" in found  # The question alone still counts after a change of topic.
+    assert len(found) == len(set(found)) <= 4
+
+
 async def test_no_database_connection_is_held_while_the_llm_works(sessions) -> None:
     # A slow LLM must not use up the connection pool.
     await ingest(sessions, FakeLLM(), [HOSTEL])
@@ -132,9 +143,9 @@ async def test_no_database_connection_is_held_while_the_llm_works(sessions) -> N
     seen: list[int] = []
 
     class Watching(FakeLLM):
-        async def embed_query(self, question):
+        async def embed_queries(self, questions):
             seen.append(pool.checkedout())
-            return await super().embed_query(question)
+            return await super().embed_queries(questions)
 
         async def generate(self, *args, **kwargs):
             seen.append(pool.checkedout())

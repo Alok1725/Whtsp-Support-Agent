@@ -23,6 +23,13 @@ _HUMAN_REQUEST = re.compile(
     r"|^(human|agent|real person)( please)?$"
 )
 
+_YES = re.compile(r"(yes|yeah|yep|yup|sure|haan)( (please|sure|do|sir|madam))*")
+
+
+def accepts_offer(text: str) -> bool:
+    """Whether the whole message is a yes. "ok" is not: it can mean "I see"."""
+    return _YES.fullmatch(" ".join(re.findall(r"\w+", text.lower()))) is not None
+
 
 def classify(text: str) -> Intent:
     words = " ".join(re.findall(r"\w+", text.lower()))

@@ -28,6 +28,7 @@ from app.database.models import AnswerRecord, InboundMessage, MessageDelivery
 from app.messaging import Channel, Incoming, MessageSender, Recipient, SendError
 from app.services import replies
 from app.services.escalations import Escalations
+from app.services.history import Context, recent_context
 from app.services.replies import Answer, Reply, Responder
 from app.whatsapp.payload import StatusUpdate
 
@@ -167,7 +168,8 @@ class Inbox:
         result: dict[str, Any] = {"status": "ignored"}
         reply = None
         try:
-            reply = await self._responder.reply(message.message_type, message.body)
+            context = await self._context(message)
+            reply = await self._responder.reply(message.message_type, message.body, context)
             if reply is not None:
                 note = await self._note(message, reply)
                 text = "\n\n".join(part for part in (reply.text, note) if part)
@@ -205,6 +207,17 @@ class Inbox:
                 "status": result["status"],
             },
         )
+
+    async def _context(self, message: InboundMessage) -> Context:
+        """An answer without memory is better than none."""
+        try:
+            return await recent_context(self._sessions, message)
+        except Exception as error:
+            logger.error(
+                "history_unavailable",
+                extra={"inbound_id": message.id, "error_type": type(error).__name__},
+            )
+            return Context()
 
     async def _note(self, message: InboundMessage, reply: Reply) -> str | None:
         """What to add about a human. A case is saved first and mentioned afterwards."""
