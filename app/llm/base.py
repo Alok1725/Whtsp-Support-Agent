@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 
 class LLMError(Exception):
@@ -33,6 +33,10 @@ class LanguageModel(Protocol):
 
     async def embed_query(self, question: str) -> list[float]: ...
 
-    async def generate(self, system_instruction: str, prompt: str) -> Generation: ...
+    async def generate(
+        self, system_instruction: str, prompt: str, *, schema: dict[str, Any]
+    ) -> Generation:
+        """The text should be JSON in the shape of `schema`, but check it."""
+        ...
 
     async def close(self) -> None: ...

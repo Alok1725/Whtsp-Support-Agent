@@ -20,16 +20,17 @@ _Last updated: 2026-12-27_
 | 1.3 part C: Telegram channel | 2026-12-27 | Long polling, one shared inbox for both channels, `app/messaging.py`. **Replies work on a real phone** |
 | 1.4 RAG connected (**completes Phase 1**) | 2026-12-27 | `app/llm/` (Gemini adapter), `app/rag/` (ingestion, search, prompt, answering), `scripts/ingest.py`, `answers` table. Same top 3 as Phase 0 on all 8 labelled questions |
 | 2.1 LangGraph workflow | 2026-12-27 | `app/workflow/`: typed state, 7 nodes, conditional routing, rule-based intents, one error handler. LangSmith tracing switched off in code |
+| 2.2 Answer validation | 2026-12-27 | `app/rag/grounding.py`: quotes and numbers checked in code, one retry, then an honest refusal. JSON output, partial answers marked, time per step logged, migration 0007 |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 2: workflow, escalation, memory.** 2.1 is complete. Planned: 2.2 answer validation, 2.3 human escalation, 2.4 conversation memory.
+**Phase 2: workflow, escalation, memory.** 2.1 and 2.2 are complete. Planned: 2.3 human escalation, 2.4 conversation memory.
 
 ## Pending
 
-- Phase 2: answer validation (2.2), human escalation (2.3), conversation memory (2.4)
+- Phase 2: human escalation (2.3), conversation memory (2.4)
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
 - Phase 4: Evaluation framework
 - Phase 5: Security and guardrails
@@ -85,22 +86,29 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | 2026-12-27 | Five faults put into the workflow on purpose | 4 caught. The tracing test missed its fault; corrected, now caught |
 | 2026-12-27 | Real server and Gemini, `scripts.simulate_webhook` messages | 13 messages: 6 answered without Gemini in 1–6 ms; 7 questions: 4 correct answers, 3 correct "not found"; no private data in the logs |
 | 2026-12-27 | Real phone with Telegram | 5 of 5 correct: greeting, question, request for a human, thanks, off-topic question; no private data in the logs |
+| 2026-12-27 | 2.2 prototype, 13 real Gemini calls | 13 of 13 valid JSON; 12 of 12 quotes word for word |
+| 2026-12-27 | `python -m pytest -q` (2.2, before implementation) | 3 collection errors (expected TDD red step) |
+| 2026-12-27 | `python -m pytest -q` | 495 passed, 4 deselected |
+| 2026-12-27 | Nine faults put into the check and the workflow on purpose | All 9 caught |
+| 2026-12-27 | Real server and Gemini, 13 simulated messages | 9 supported and correct, 1 partial, 3 "not found" (one of them wrongly: the evidence was not retrieved). No answer rejected, so the retry has run only in tests. 1.1-6.5 s; no private data in the logs |
+| 2026-12-27 | Real phone with Telegram (2.2) | 5 of 5 correct: 2 supported, 1 partial with the note, 2 "not found"; none rejected; 1.8-5.0 s; no message text in the application log |
 
 ## Known issues
 
 - **WhatsApp replies are not delivered:** Meta requires business verification with business documents before the account may send (error 131031). Receiving works. Telegram is used for real replies instead.
 - Telegram messages are answered one at a time, about 2 s each, so a slow answer delays the next user.
 - Anyone who finds the Telegram bot can use it, and so spend the daily LLM quota. Rate limiting is planned for Phase 5.
-- A broad question can get an incomplete answer that doesn't say what is missing (seen in 1.4: four topics asked, two answered, K = 3).
-- The model doesn't always respect "at most three sentences". Only the limit of 500 output tokens is enforced; a cut-off answer is sent as it is, with a warning in the log.
-- Citations show what the model claims to have used. Nothing checks yet that the source supports the answer (2.2).
-- The model sometimes gives a correct answer without any citation (1 of 4 answers in the 2.1 test), so no source is shown (2.2).
+- A broad question gets an incomplete answer (K = 3). Since 2.2 the reply says that it may be incomplete, but not what is missing, and only if the model notices.
+- The model doesn't always respect "at most three sentences". Only the limit of 800 output tokens is enforced. Since 2.2 a cut-off answer is invalid JSON and is rejected.
+- ~~Citations are not checked and sometimes missing.~~ **Resolved in 2.2:** without a verified quote, no answer is sent.
+- The answer check compares words and numbers, not meaning: a wrong conclusion from a real quote passes. Calculated numbers are refused.
 - "I want a human" is recognised and answered honestly, but nobody is informed yet (2.3).
-- 2 of 9 questions took about 6.2 s instead of 1.4-2.5 s. The cause is unknown; the time per step isn't recorded yet.
+- Some answers are slow (2 of 13 took 4.9 and 6.5 s). Measured in 2.2: the time is spent in the Gemini chat call (4.5 and 5.7 s), not in the search (under 30 ms). Whether the SDK repeated an attempt isn't recorded.
 - Intents are recognised by English rules. Everything else counts as a question.
 - Not yet seen with the real Meta: duplicate or out-of-order deliveries. Tests cover both.
 - Meta's temporary access token expires within hours. Longer use needs a system user token.
 - `failed` messages are not retried automatically, and recovery runs only at startup.
+- PostgreSQL's own log prints the values of a row that it rejects, which can include message text. Seen with test data; to be handled before real use (Phase 5).
 - Stored messages are never deleted. A retention rule is needed before real use (Phase 2/5).
 - Gemini free-tier quota is tight. Mitigations are recorded in ADR-002 and the decision table below.
 - Free-tier limits (AI Studio, 2026-12-21): Flash-Lite 15 RPM / 250K TPM / **500 RPD**; Embedding 2: 100 RPM / 30K TPM / 1K RPD. Phase 4 must budget chat calls.
@@ -135,3 +143,4 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | Telegram as a second channel, by long polling, sharing one inbox | See ADR-009 in DECISIONS.md |
 | Documents ingested by command, skipped by hash; every answer recorded; outages never reported as "not found" | See ADR-010 in DECISIONS.md |
 | LangGraph for the steps from message to reply; intents by rules; delivery stays in the inbox | See ADR-011 in DECISIONS.md |
+| Quotes and numbers of each answer checked by code, one retry, then refusal | See ADR-012 in DECISIONS.md |

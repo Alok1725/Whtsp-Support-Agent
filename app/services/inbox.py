@@ -216,10 +216,15 @@ def _failed(reason: str, code: int | None = None) -> dict[str, Any]:
 
 
 def _record(message_id: int, answer: Answer, duration_ms: int) -> AnswerRecord:
+    verdict, generations = answer.verdict, answer.generations
     return AnswerRecord(
         inbound_message_id=message_id,
-        found=answer.found,
-        raw_text=answer.generation.text,
+        found=verdict.result in ("supported", "partial"),
+        result=verdict.result,
+        problem=verdict.problem,
+        evidence=verdict.evidence,
+        attempts=len(generations),
+        raw_text=generations[-1].text,
         passages=[
             {
                 "source": passage.source_key,
@@ -229,8 +234,8 @@ def _record(message_id: int, answer: Answer, duration_ms: int) -> AnswerRecord:
             for passage in answer.passages
         ],
         chat_model=answer.chat_model,
-        input_tokens=answer.generation.input_tokens,
-        output_tokens=answer.generation.output_tokens,
-        thought_tokens=answer.generation.thought_tokens,
+        input_tokens=sum(item.input_tokens for item in generations),
+        output_tokens=sum(item.output_tokens for item in generations),
+        thought_tokens=sum(item.thought_tokens for item in generations),
         duration_ms=duration_ms,
     )

@@ -1,8 +1,10 @@
 """What the workflow knows about one message. Each node adds its part."""
 
-from typing import TypedDict
+from operator import add
+from typing import Annotated, TypedDict
 
 from app.llm.base import Generation
+from app.rag.grounding import Verdict
 from app.rag.retrieval import Passage
 from app.services.replies import Answer, Failure
 from app.workflow.intent import Intent
@@ -15,7 +17,9 @@ class State(TypedDict, total=False):
     intent: Intent  # classify
     passages: list[Passage]  # retrieve
     prompt: str  # prepare
-    generation: Generation  # generate
-    answer: Answer  # read_answer
+    # `add` is a reducer: a second attempt is appended, not put in place of the first.
+    generations: Annotated[list[Generation], add]  # generate
+    verdict: Verdict  # check
+    answer: Answer  # respond
     reply_text: str  # Whichever node ends the run. Missing: send nothing.
     failure: Failure  # on_failure

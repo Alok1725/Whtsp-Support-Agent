@@ -8,18 +8,17 @@ from langchain_core.tracers.context import _tracing_v2_is_enabled
 from langsmith._internal import _context
 from langsmith.utils import get_env_var
 
-from app.llm.base import LLMError
-from app.rag.prompt import NOT_FOUND_MESSAGE
+from app.llm.base import Generation, LLMError
 from app.rag.retrieval import KnowledgeBaseEmpty
 from app.services import replies
 from app.services.replies import MAX_QUESTION_CHARACTERS
 from app.workflow.graph import Workflow
 from app.workflow.state import State
-from tests.fakes import PASSAGES, FakeLLM, FakeRetriever
+from tests.fakes import INVENTED, NOTHING_FOUND, PASSAGES, FakeLLM, FakeRetriever, draft
 
 pytestmark = [pytest.mark.unit, pytest.mark.anyio]
 
-ANSWER_PATH = ["validate", "classify", "retrieve", "prepare", "generate", "read_answer"]
+ANSWER_PATH = ["validate", "classify", "retrieve", "prepare", "generate", "check", "respond"]
 
 
 async def run(workflow: Workflow, text: str | None, message_type: str = "text") -> tuple[list[str], State]:
@@ -64,7 +63,7 @@ async def test_these_messages_get_no_reply(message_type, text) -> None:
 
 
 async def test_a_question_goes_through_every_step() -> None:
-    llm, retriever = FakeLLM("They close at 10 PM. [S1]"), FakeRetriever()
+    llm, retriever = FakeLLM(), FakeRetriever()
     path, _ = await run(Workflow(llm, retriever), "  When?  ")
     assert path == ANSWER_PATH
     assert retriever.questions == ["When?"]
@@ -81,32 +80,71 @@ async def test_nodes_write_only_known_fields() -> None:
         for node in (await run(workflow, text))[0]:
             written = await getattr(workflow, f"_{node}")(state)
             assert written and set(written) <= known, node
-            state |= written
+            state |= written  # Good enough here: "generations" is written once.
 
 
 # --- Replies ---------------------------------------------------------------------
 
 
+FEES = ("S2", "Fees are due in July.")
+GATES = ("S1", "Gates close at 10 PM.")
+
+
 async def test_the_answer_names_its_sources() -> None:
-    llm = FakeLLM("At 10 PM [S1]. Fees are due in July [S2].")
+    llm = FakeLLM(draft("At 10 PM. Fees are due in July.", [GATES, FEES]))
     reply = await Workflow(llm, FakeRetriever()).reply("text", "q")
     assert reply.text == "At 10 PM. Fees are due in July.\n\nSources: Hostel Rules, Fee Structure"
     assert (reply.intent, reply.failure) == ("question", None)
-    assert (reply.answer.found, reply.answer.generation.text) == (True, llm.answer)
+    assert (reply.answer.verdict.result, reply.answer.generations[0].text) == ("supported", llm.answers[0])
     assert (reply.answer.passages, reply.answer.chat_model) == (PASSAGES, "fake-chat")
     assert reply.duration_ms >= 0
 
 
-@pytest.mark.parametrize(("raw", "expected"), [("At 10 PM. [S1]", "At 10 PM.\n\nSource: Hostel Rules"),
-                                               ("At 10 PM.", "At 10 PM.")])
-async def test_one_source_and_no_source(raw, expected) -> None:
-    assert (await Workflow(FakeLLM(raw), FakeRetriever()).reply("text", "q")).text == expected
+async def test_an_incomplete_answer_says_so() -> None:
+    reply = await Workflow(FakeLLM(draft(coverage="partial")), FakeRetriever()).reply("text", "q")
+    assert reply.text == f"They close at 10 PM.\n\n{replies.PARTIAL_NOTE}\n\nSource: Hostel Rules"
 
 
 async def test_not_found_is_said_honestly_and_is_not_a_failure() -> None:
-    reply = await Workflow(FakeLLM(NOT_FOUND_MESSAGE), FakeRetriever()).reply("text", "q")
+    llm = FakeLLM(NOTHING_FOUND)
+    reply = await Workflow(llm, FakeRetriever()).reply("text", "q")
     assert reply.text == replies.NOT_FOUND
-    assert reply.answer.found is False and reply.failure is None
+    assert reply.answer.verdict.result == "not_found" and reply.failure is None
+    assert len(llm.prompts) == 1  # An honest "no" is not tried again.
+
+
+# --- Checking and retrying ---------------------------------------------------------
+
+
+async def test_a_rejected_answer_is_tried_once_more_with_a_hint() -> None:
+    llm = FakeLLM(INVENTED, draft())
+    path, _ = await run(Workflow(llm, FakeRetriever()), "When?")
+    assert path == [*ANSWER_PATH[:-1], "generate", "check", "respond"]
+    assert llm.prompts[1].startswith(llm.prompts[0]) and "rejected" in llm.prompts[1]
+    assert "9 PM" not in llm.prompts[1]  # The invented text is not repeated.
+    reply = await Workflow(FakeLLM(INVENTED, draft()), FakeRetriever()).reply("text", "When?")
+    assert reply.text == "They close at 10 PM.\n\nSource: Hostel Rules"
+    assert len(reply.answer.generations) == 2
+
+
+async def test_after_two_rejected_answers_the_bot_gives_up_honestly() -> None:
+    llm = FakeLLM(INVENTED)
+    reply = await Workflow(llm, FakeRetriever()).reply("text", "When?")
+    assert len(llm.prompts) == 2
+    assert reply.text == replies.UNCONFIRMED and "9 PM" not in reply.text
+    assert (reply.answer.verdict.result, reply.answer.verdict.problem) == ("rejected", "quote_not_found")
+    assert reply.failure is None
+
+
+async def test_if_the_retry_fails_the_bot_is_unavailable() -> None:
+    class SecondCallFails(FakeLLM):
+        async def generate(self, *args, **kwargs):
+            if self.prompts:
+                raise LLMError("Gemini chat failed", code=429)
+            return await super().generate(*args, **kwargs)
+
+    reply = await Workflow(SecondCallFails(INVENTED), FakeRetriever()).reply("text", "When?")
+    assert (reply.text, reply.failure.code) == (replies.UNAVAILABLE, 429)
 
 
 async def test_the_bot_does_not_claim_that_a_human_will_come() -> None:
@@ -160,15 +198,14 @@ async def test_shutting_down_stops_a_run_instead_of_failing_it() -> None:
 
 async def test_simultaneous_messages_do_not_mix() -> None:
     class Echo(FakeLLM):
-        async def generate(self, system_instruction, prompt):
+        async def generate(self, system_instruction, prompt, *, schema):
             await asyncio.sleep(0.01)
-            self.answer = prompt.rpartition("Question: ")[2]
-            return await super().generate(system_instruction, prompt)
+            return Generation(draft(prompt.rpartition("Question: ")[2]), 1, 1, 0)
 
     workflow = Workflow(Echo(), FakeRetriever())
     questions = [f"fee {n}" for n in range(10)]
     found = await asyncio.gather(*(workflow.reply("text", question) for question in questions))
-    assert [reply.text for reply in found] == questions
+    assert [reply.text.split("\n")[0] for reply in found] == questions
 
 
 @pytest.fixture
@@ -194,8 +231,9 @@ async def test_questions_are_never_traced_to_langsmith(tracing_switched_on) -> N
 @pytest.mark.security
 async def test_the_log_describes_the_run_but_not_its_text(caplog) -> None:
     caplog.set_level(logging.INFO)
-    await Workflow(FakeLLM("private answer [S1]"), FakeRetriever()).reply("text", "private question")
+    await Workflow(FakeLLM(draft("private answer")), FakeRetriever()).reply("text", "private question")
     [record] = [record for record in caplog.records if record.message == "workflow_finished"]
-    assert (record.intent, record.found, record.cited, record.best_score) == ("question", True, 1, 0.81)
+    assert (record.intent, record.result, record.attempts, record.best_score) == ("question", "supported", 1, 0.81)
     assert (record.input_tokens, record.output_tokens) == (100, 10)
+    assert list(record.steps_ms) == ANSWER_PATH
     assert "private" not in caplog.text + str([record.__dict__ for record in caplog.records])

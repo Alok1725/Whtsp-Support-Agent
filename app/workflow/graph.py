@@ -1,6 +1,8 @@
 """The workflow: which step follows which.
 
-    validate ─► classify ─► retrieve ─► prepare ─► generate ─► read_answer
+    validate ─► classify ─► retrieve ─► prepare ─► generate ─► check ─► respond
+        │           │                                  ▲          │
+        │           │                                  └── once ──┘ if rejected
         │           └─► reply_directly (greeting, thanks, wants a human)
         └─► end (fixed reply, or none)
 
@@ -17,7 +19,8 @@ from langgraph.errors import NodeError
 from langgraph.graph import END, START, StateGraph
 
 from app.llm.base import LanguageModel, LLMError
-from app.rag.prompt import SYSTEM_INSTRUCTION, build_prompt, read_answer
+from app.rag.grounding import Draft, check
+from app.rag.prompt import SYSTEM_INSTRUCTION, add_correction, build_prompt
 from app.rag.retrieval import KnowledgeBaseEmpty, Passage
 from app.services import replies
 from app.services.replies import Answer, Failure, Reply
@@ -26,8 +29,11 @@ from app.workflow.state import State
 
 logger = logging.getLogger(__name__)
 
-# No path is longer than 6 steps. LangGraph's own limit is about 10,000.
+MAX_ATTEMPTS = 2  # Each one costs a chat call.
+# The longest path has 9 steps. LangGraph's own limit is about 10,000.
 MAX_STEPS = 15
+
+_ANSWER_SCHEMA = Draft.model_json_schema()
 
 _DIRECT_REPLIES = {
     "greeting": replies.GREETING,
@@ -58,7 +64,8 @@ class Workflow:
         graph.add_node("retrieve", self._retrieve)
         graph.add_node("prepare", self._prepare)
         graph.add_node("generate", self._generate)
-        graph.add_node("read_answer", self._read_answer)
+        graph.add_node("check", self._check)
+        graph.add_node("respond", self._respond)
 
         graph.add_edge(START, "validate")
         graph.add_conditional_edges("validate", _after_validate)
@@ -66,18 +73,32 @@ class Workflow:
         graph.add_edge("reply_directly", END)
         graph.add_edge("retrieve", "prepare")
         graph.add_edge("prepare", "generate")
-        graph.add_edge("generate", "read_answer")
-        graph.add_edge("read_answer", END)
+        graph.add_edge("generate", "check")
+        graph.add_conditional_edges("check", _after_check)
+        graph.add_edge("respond", END)
         self.graph = graph.compile()
 
     async def reply(self, message_type: str, text: str | None) -> Reply | None:
         """The reply, or None for messages that need none (such as reactions)."""
         started = time.perf_counter()
-        state: State = await self.graph.ainvoke(
-            {"message_type": message_type, "text": text}, {"recursion_limit": MAX_STEPS}
-        )
+        state: State = {}
+        steps_ms: dict[str, int] = {}
+        step_started = started
+        # "values" is the whole state, "updates" names the node that just finished.
+        async for mode, data in self.graph.astream(
+            {"message_type": message_type, "text": text},
+            {"recursion_limit": MAX_STEPS},
+            stream_mode=["values", "updates"],
+        ):
+            if mode == "values":
+                state = data
+                continue
+            now = time.perf_counter()
+            for node in data:
+                steps_ms[node] = steps_ms.get(node, 0) + round((now - step_started) * 1000)
+            step_started = now
         duration_ms = round((time.perf_counter() - started) * 1000)
-        _log(state, duration_ms)
+        _log(state, duration_ms, steps_ms)
         if "reply_text" not in state:
             return None
         return Reply(
@@ -118,17 +139,32 @@ class Workflow:
         return {"prompt": build_prompt(state["question"], state["passages"])}
 
     async def _generate(self, state: State) -> State:
-        return {"generation": await self._llm.generate(SYSTEM_INSTRUCTION, state["prompt"])}
+        prompt = state["prompt"]
+        if "verdict" in state:  # The first answer was rejected.
+            prompt = add_correction(prompt, state["verdict"].problem)
+        generation = await self._llm.generate(SYSTEM_INSTRUCTION, prompt, schema=_ANSWER_SCHEMA)
+        return {"generations": [generation]}
 
-    async def _read_answer(self, state: State) -> State:
-        generation, passages = state["generation"], state["passages"]
-        found, text, sources = read_answer(generation.text, passages)
-        answer = Answer(found, sources, passages, generation, self._llm.chat_model)
-        if not found:
+    async def _check(self, state: State) -> State:
+        raw = state["generations"][-1].text
+        verdict = check(raw, state["question"], state["passages"])
+        if verdict.result == "rejected":
+            logger.warning("answer_rejected", extra={"problem": verdict.problem})
+        return {"verdict": verdict}
+
+    async def _respond(self, state: State) -> State:
+        verdict = state["verdict"]
+        answer = Answer(verdict, state["passages"], state["generations"], self._llm.chat_model)
+        if verdict.result == "not_found":
             text = replies.NOT_FOUND
-        elif sources:
-            label = "Source" if len(sources) == 1 else "Sources"
-            text = f"{text}\n\n{label}: {', '.join(sources)}"
+        elif verdict.result == "rejected":
+            text = replies.UNCONFIRMED
+        else:
+            label = "Source" if len(verdict.sources) == 1 else "Sources"
+            parts = [verdict.text, f"{label}: {', '.join(verdict.sources)}"]
+            if verdict.result == "partial":
+                parts.insert(1, replies.PARTIAL_NOTE)
+            text = "\n\n".join(parts)
         return {"answer": answer, "reply_text": text}
 
     async def _on_failure(self, state: State, error: NodeError) -> State:
@@ -150,18 +186,24 @@ def _after_validate(state: State) -> Literal["classify", "__end__"]:
     return "classify" if "question" in state else END
 
 
+def _after_check(state: State) -> Literal["generate", "respond"]:
+    rejected = state["verdict"].result == "rejected"
+    return "generate" if rejected and len(state["generations"]) < MAX_ATTEMPTS else "respond"
+
+
 def _after_classify(state: State) -> Literal["reply_directly", "retrieve"]:
     return "reply_directly" if state["intent"] in _DIRECT_REPLIES else "retrieve"
 
 
-def _log(state: State, duration_ms: int) -> None:
-    details = {"intent": state.get("intent"), "duration_ms": duration_ms}
+def _log(state: State, duration_ms: int, steps_ms: dict[str, int]) -> None:
+    details = {"intent": state.get("intent"), "duration_ms": duration_ms, "steps_ms": steps_ms}
     if answer := state.get("answer"):
         details |= {
-            "found": answer.found,
-            "cited": len(answer.sources),
+            "result": answer.verdict.result,
+            "problem": answer.verdict.problem,
+            "attempts": len(answer.generations),
             "best_score": round(answer.passages[0].score, 3),
-            "input_tokens": answer.generation.input_tokens,
-            "output_tokens": answer.generation.output_tokens,
+            "input_tokens": sum(item.input_tokens for item in answer.generations),
+            "output_tokens": sum(item.output_tokens for item in answer.generations),
         }
     logger.info("workflow_finished", extra=details)

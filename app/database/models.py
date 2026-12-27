@@ -114,8 +114,13 @@ class AnswerRecord(Base):
     inbound_message_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("inbound_messages.id", ondelete="CASCADE"), index=True
     )
-    found: Mapped[bool]
-    raw_text: Mapped[str] = mapped_column(Text)  # With its [S1] citations.
+    found: Mapped[bool]  # A usable answer, or before 2.2: any answer.
+    # See rag/grounding.py. Empty for answers from before the check existed.
+    result: Mapped[str | None] = mapped_column(Text)
+    problem: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)  # Verified quotes.
+    attempts: Mapped[int]  # The tokens below are the sum of all attempts.
+    raw_text: Mapped[str] = mapped_column(Text)  # The last attempt.
     # [{"source", "chunk", "score"}], best first. A copy, not a foreign key: chunks
     # are replaced when a document changes.
     passages: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)

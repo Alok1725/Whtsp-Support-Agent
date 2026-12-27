@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.llm.base import Generation
+from app.rag.grounding import Verdict
 from app.rag.retrieval import Passage
 
 MAX_QUESTION_CHARACTERS = 500  # Longer ones waste tokens and blur the search.
@@ -25,6 +26,11 @@ NOT_FOUND = (
     "I could not find this in the college documents. "
     "Please try other words, or contact the college office."
 )
+UNCONFIRMED = (
+    "I found related information, but could not confirm an answer. "
+    "Please contact the college office."
+)
+PARTIAL_NOTE = "This may be incomplete: I did not find everything you asked about."
 UNAVAILABLE = "Sorry, I cannot answer questions right now. Please try again later."
 
 
@@ -32,10 +38,9 @@ UNAVAILABLE = "Sorry, I cannot answer questions right now. Please try again late
 class Answer:
     """How the LLM's answer was made, so that a wrong one can be explained."""
 
-    found: bool
-    sources: list[str]  # Titles of the cited documents.
+    verdict: Verdict
     passages: list[Passage]
-    generation: Generation
+    generations: list[Generation]  # One per attempt; the last one counts.
     chat_model: str
 
 

@@ -113,7 +113,7 @@ async def test_vectors_of_another_model_are_never_compared(sessions) -> None:
 
 async def test_the_best_passage_reaches_the_prompt_and_the_answer(sessions) -> None:
     await ingest(sessions, FakeLLM(), [HOSTEL, FEES])
-    llm = FakeLLM("They close at 10 PM. [S1]")
+    llm = FakeLLM()
     reply = await Workflow(llm, Retriever(sessions, llm)).reply("text", "When do the hostel gates close?")
     assert reply.text == "They close at 10 PM.\n\nSource: Hostel Rules"
     assert [passage.source_key for passage in reply.answer.passages] == ["hostel_rules", "fee_structure"]
@@ -136,10 +136,19 @@ async def test_no_database_connection_is_held_while_the_llm_works(sessions) -> N
             seen.append(pool.checkedout())
             return await super().embed_query(question)
 
-        async def generate(self, system_instruction, prompt):
+        async def generate(self, *args, **kwargs):
             seen.append(pool.checkedout())
-            return await super().generate(system_instruction, prompt)
+            return await super().generate(*args, **kwargs)
 
     llm = Watching()
     await Workflow(llm, Retriever(sessions, llm)).reply("text", "hostel")
     assert seen == [0, 0]
+
+
+async def test_the_log_shows_how_long_embedding_and_searching_took(sessions, caplog) -> None:
+    caplog.set_level("INFO")
+    await ingest(sessions, FakeLLM(), [HOSTEL])
+    await Retriever(sessions, FakeLLM()).find("private question")
+    [record] = [record for record in caplog.records if record.message == "passages_found"]
+    assert record.embed_ms >= 0 and record.search_ms >= 0
+    assert "private" not in str(record.__dict__)

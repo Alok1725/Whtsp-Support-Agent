@@ -5,6 +5,8 @@ chunk. With a few hundred chunks that is fast, and unlike an approximate index
 it never misses the best one.
 """
 
+import logging
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -13,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.models import Chunk, Document
 from app.llm.base import LanguageModel
+
+logger = logging.getLogger(__name__)
 
 TOP_K = 3
 
@@ -54,9 +58,18 @@ class Retriever:
     async def find(self, question: str) -> list[Passage]:
         """Raises LLMError or KnowledgeBaseEmpty."""
         # Before opening a session: this call is slow and needs no connection.
+        started = time.perf_counter()
         vector = await self._llm.embed_query(question)
+        embedded = time.perf_counter()
         async with self._sessions() as session:
             passages = await search(session, vector, model=self._llm.embedding_model, limit=TOP_K)
+        logger.info(
+            "passages_found",
+            extra={
+                "embed_ms": round((embedded - started) * 1000),
+                "search_ms": round((time.perf_counter() - embedded) * 1000),
+            },
+        )
         if not passages:
             raise KnowledgeBaseEmpty("There are no ingested documents to answer from.")
         return passages

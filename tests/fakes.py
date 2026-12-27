@@ -1,7 +1,9 @@
 """A language model and a retriever without a network or database."""
 
+import json
 import re
 from collections.abc import Sequence
+from typing import Any
 from zlib import crc32
 
 from app.database.models import EMBEDDING_DIMENSIONS
@@ -21,13 +23,26 @@ def word_vector(text: str) -> list[float]:
     return vector
 
 
+def draft(answer: str = "They close at 10 PM.", evidence: Sequence[tuple[str, str]] = (("S1", "Gates close at 10 PM."),),
+          *, coverage: str = "full") -> str:
+    """What the model returns: JSON with (source, quote) pairs."""
+    quotes = [{"source": source, "quote": quote} for source, quote in evidence]
+    return json.dumps({"evidence": quotes, "coverage": coverage, "answer": answer})
+
+
+NOTHING_FOUND = draft("", [], coverage="none")
+INVENTED = draft("They close at 9 PM.", [("S1", "Gates close at 9 PM.")])
+
+
 class FakeLLM:
+    """Gives `answers` one after the other, repeating the last."""
+
     chat_model = "fake-chat"
     embedding_model = "fake-embedding"
 
-    def __init__(self, answer: str = "They close at 10 PM. [S1]", *, embed_error: LLMError | None = None,
+    def __init__(self, *answers: str, embed_error: LLMError | None = None,
                  generate_error: LLMError | None = None) -> None:
-        self.answer = answer
+        self.answers = answers or (draft(),)
         self.embed_error, self.generate_error = embed_error, generate_error
         self.embedded: list[str] = []
         self.prompts: list[str] = []
@@ -44,11 +59,12 @@ class FakeLLM:
             raise self.embed_error
         return word_vector(question)
 
-    async def generate(self, system_instruction: str, prompt: str) -> Generation:
+    async def generate(self, system_instruction: str, prompt: str, *, schema: dict[str, Any]) -> Generation:
         self.prompts.append(prompt)
         if self.generate_error:
             raise self.generate_error
-        return Generation(self.answer, input_tokens=100, output_tokens=10, thought_tokens=5)
+        text = self.answers[min(len(self.prompts), len(self.answers)) - 1]
+        return Generation(text, input_tokens=100, output_tokens=10, thought_tokens=5)
 
     async def close(self) -> None:
         self.closed = True

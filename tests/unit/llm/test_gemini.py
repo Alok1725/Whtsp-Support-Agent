@@ -40,6 +40,9 @@ def vectors(body: dict) -> tuple[int, dict]:
     return 200, {"embeddings": [{"values": [0.5] * 768} for _ in body["requests"]]}
 
 
+SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}}
+
+
 def completed(text: str = "Hi", status: str = "completed") -> tuple[int, dict]:
     steps = [{"type": "model_output", "content": [{"type": "text", "text": text}]}] if text else []
     return 200, {"id": "i", "status": status, "steps": steps,
@@ -76,9 +79,10 @@ async def test_unusable_embeddings_are_an_error(body) -> None:
 
 async def test_generating_an_answer() -> None:
     google = FakeGoogle(completed("At 10 PM. [S1]"))
-    result = await google.client().generate("Be brief.", "Question: When?")
+    result = await google.client().generate("Be brief.", "Question: When?", schema=SCHEMA)
     assert (result.text, result.input_tokens, result.output_tokens, result.thought_tokens) == (
         "At 10 PM. [S1]", 50, 7, 3)
+    assert google.body()["response_format"] == {"type": "text", "mime_type": "application/json", "schema": SCHEMA}
     body = google.body()
     assert (body["system_instruction"], body["input"], body["store"]) == (
         "Be brief.", "Question: When?", False)
@@ -86,12 +90,12 @@ async def test_generating_an_answer() -> None:
 
 async def test_an_empty_answer_is_an_error() -> None:
     with pytest.raises(LLMError):
-        await FakeGoogle(completed("", "incomplete")).client().generate("s", "p")
+        await FakeGoogle(completed("", "incomplete")).client().generate("s", "p", schema=SCHEMA)
 
 
 OPERATIONS = {
     "embed": lambda gemini: gemini.embed_query("q"),
-    "chat": lambda gemini: gemini.generate("s", "p"),
+    "chat": lambda gemini: gemini.generate("s", "p", schema=SCHEMA),
 }
 
 

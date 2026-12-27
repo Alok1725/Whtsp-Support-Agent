@@ -17,12 +17,12 @@ from app.services.inbox import Inbox
 from app.llm.base import LLMError
 from app.rag.documents import SourceDocument
 from app.rag.ingestion import ingest
-from app.services.replies import TEXT_ONLY_NOTICE, UNAVAILABLE
+from app.services.replies import TEXT_ONLY_NOTICE, UNAVAILABLE, UNCONFIRMED
 from app.telegram.updates import parse_updates
 from app.whatsapp.payload import IncomingMessage, StatusUpdate
 from app.whatsapp.signature import sign
 from app.workflow.graph import Workflow
-from tests.fakes import FakeLLM, FakeRetriever
+from tests.fakes import INVENTED, FakeLLM, FakeRetriever, draft
 from tests.payloads import (
     MESSAGE_ID,
     PHONE,
@@ -42,8 +42,8 @@ pytestmark = pytest.mark.integration
 REPLY = "They close at 10 PM.\n\nSource: Hostel Rules"
 
 
-def workflow(error: Exception | None = None) -> Workflow:
-    return Workflow(FakeLLM("They close at 10 PM. [S1]"), FakeRetriever(error))
+def workflow(error: Exception | None = None, answers: tuple[str, ...] = ()) -> Workflow:
+    return Workflow(FakeLLM(*answers), FakeRetriever(error))
 
 
 def incoming(content: str = "When?", **changes) -> IncomingMessage:
@@ -165,7 +165,7 @@ async def test_the_database_refuses_a_message_without_a_sender(sessions) -> None
 async def test_the_whole_path_over_http(sessions, test_settings, restore_logging) -> None:
     settings = test_settings.model_copy(update={"whatsapp_app_secret": SecretStr("s")})
     await ingest(sessions, FakeLLM(), [SourceDocument("hostel", "Hostel Rules", "Gates close at 10 PM.")])
-    app = create_app(settings, llm=FakeLLM("At 10 PM. [S1]"))
+    app = create_app(settings, llm=FakeLLM(draft("At 10 PM.")))
     body = to_bytes(webhook(text_message("When do the hostel gates close?")))
 
     def deliver_twice() -> list[int]:
@@ -294,12 +294,25 @@ async def test_how_an_answer_was_made_is_recorded(sessions, inbox) -> None:
     await inbox.process_all([inbound_id])
     [record] = await answers(sessions)
     assert (record.inbound_message_id, record.found, record.raw_text) == (
-        inbound_id, True, "They close at 10 PM. [S1]")
+        inbound_id, True, draft())
+    assert (record.result, record.problem, record.attempts) == ("supported", None, 1)
+    assert record.evidence == [{"source": "hostel_rules", "chunk": 2, "quote": "Gates close at 10 PM."}]
     assert record.passages == [{"source": "hostel_rules", "chunk": 2, "score": 0.81},
                                {"source": "fee_structure", "chunk": 0, "score": 0.6}]
     assert (record.chat_model, record.input_tokens, record.output_tokens, record.thought_tokens) == (
         "fake-chat", 100, 10, 5)
     assert record.duration_ms >= 0
+
+
+@pytest.mark.anyio
+async def test_a_rejected_answer_is_recorded_with_the_reason_and_the_whole_cost(sessions, whatsapp) -> None:
+    inbox = Inbox(sessions, {"whatsapp": whatsapp}, workflow(answers=(INVENTED,)))
+    await inbox.process_all(await inbox.store("whatsapp", [incoming()]))
+    assert [sent.text for sent in whatsapp.sent] == [UNCONFIRMED]
+    [record] = await answers(sessions)
+    assert (record.result, record.problem, record.attempts) == ("rejected", "quote_not_found", 2)
+    assert (record.input_tokens, record.output_tokens, record.raw_text) == (200, 20, INVENTED)
+    assert [row.status for row in await rows(sessions)] == ["answered"]
 
 
 @pytest.mark.anyio

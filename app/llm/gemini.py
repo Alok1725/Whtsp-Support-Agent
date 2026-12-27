@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 TIMEOUT_MS = 20_000  # Per attempt.
 ATTEMPTS = 3
 BATCH_SIZE = 20  # Texts per request. The free quota counts texts, not requests.
-MAX_OUTPUT_TOKENS = 500
+MAX_OUTPUT_TOKENS = 800  # Quotes and answer. If cut off, the JSON is invalid.
 
 
 class Gemini:
@@ -83,7 +83,9 @@ class Gemini:
             raise LLMError("Gemini embedding returned an unexpected number or size of vectors.")
         return vectors
 
-    async def generate(self, system_instruction: str, prompt: str) -> Generation:
+    async def generate(
+        self, system_instruction: str, prompt: str, *, schema: dict[str, Any]
+    ) -> Generation:
         interaction = await _call(
             "chat",
             self._client.interactions.create(
@@ -93,6 +95,11 @@ class Gemini:
                 generation_config={
                     "max_output_tokens": MAX_OUTPUT_TOKENS,
                     "thinking_level": "low",
+                },
+                response_format={
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": schema,
                 },
                 store=False,  # Ask Google not to keep the conversation.
             ),
