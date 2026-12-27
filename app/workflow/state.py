@@ -6,7 +6,7 @@ from typing import Annotated, TypedDict
 from app.llm.base import Generation
 from app.rag.grounding import Verdict
 from app.rag.retrieval import Passage
-from app.services.replies import Answer, Failure
+from app.services.replies import Answer, EscalationReason, Failure
 from app.workflow.intent import Intent
 
 
@@ -21,5 +21,6 @@ class State(TypedDict, total=False):
     generations: Annotated[list[Generation], add]  # generate
     verdict: Verdict  # check
     answer: Answer  # respond
+    escalation: EscalationReason  # escalate
     reply_text: str  # Whichever node ends the run. Missing: send nothing.
     failure: Failure  # on_failure

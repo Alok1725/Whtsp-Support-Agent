@@ -2,7 +2,7 @@
 
 A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with hybrid search (pgvector + PostgreSQL full-text search, fused with Reciprocal Rank Fusion). It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
 
-> **Status:** early development. Phases 0 (fundamentals) and 1 (backend) are complete, and Phase 2 (workflow) has begun. The bot answers questions from the documents with vector search in PostgreSQL, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says that it could not find or confirm an answer. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. Hybrid search and escalation to a human are planned, not built. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status:** early development. Phases 0 (fundamentals) and 1 (backend) are complete, and Phase 2 (workflow) has begun. The bot answers questions from the documents with vector search in PostgreSQL, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says so, and a person can take over: the case is saved, and staff answer it through protected endpoints. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. Hybrid search and conversation memory are planned, not built. See [docs/PROGRESS.md](docs/PROGRESS.md).
 > This README grows as each feature is actually built and tested.
 
 ## How a message is answered
@@ -14,15 +14,30 @@ graph LR
     message --> validate
     validate -->|/start, sticker, too long| fixed[fixed reply]
     validate --> classify
-    classify -->|greeting, thanks, wants a human| fixed
+    classify -->|greeting, thanks| fixed
+    classify -->|wants a human| escalate
     classify -->|question| retrieve --> prepare --> generate --> check
     check -->|rejected, once| generate
     check --> respond
+    respond -->|rejected twice| escalate
 ```
 
 The model returns quotes and an answer as JSON. `check` (`app/rag/grounding.py`) uses no LLM: every quote must be in the source it names, word for word, and every number in the answer must come from a quote or from the question. It cannot detect a wrong conclusion drawn from a real quote.
 
 If a step fails, the user is told that the bot is unavailable, and the message is stored as failed.
+
+## Human escalation
+
+A case is opened when a user asks for a person, or when an answer could not be confirmed twice. The bot says that it passed the request on only after the case is saved. If nothing was found, it offers a person, at most once a day per user.
+
+Staff use these endpoints, for example at `/docs` in development. They need the header `X-Admin-Key` and exist only if `ADMIN_API_KEY` is set:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /admin/escalations` | unfinished cases, oldest first |
+| `GET /admin/escalations/{id}` | one case with the user's recent messages |
+| `POST /admin/escalations/{id}/reply` | send an answer to the user's chat and resolve the case |
+| `POST /admin/escalations/{id}/close` | resolve it without a message |
 
 ## Documentation
 

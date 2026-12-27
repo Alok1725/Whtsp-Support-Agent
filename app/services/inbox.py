@@ -26,7 +26,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.models import AnswerRecord, InboundMessage, MessageDelivery
 from app.messaging import Channel, Incoming, MessageSender, Recipient, SendError
-from app.services.replies import Answer, Responder
+from app.services import replies
+from app.services.escalations import Escalations
+from app.services.replies import Answer, Reply, Responder
 from app.whatsapp.payload import StatusUpdate
 
 logger = logging.getLogger(__name__)
@@ -52,10 +54,12 @@ class Inbox:
         sessions: async_sessionmaker[AsyncSession],
         senders: Mapping[Channel, MessageSender],
         responder: Responder,
+        escalations: Escalations,
     ) -> None:
         self._sessions = sessions
         self._senders = senders
         self._responder = responder
+        self._escalations = escalations
         # Messages of a channel that is switched off wait until it is back.
         self._available = and_(InboundMessage.channel.in_(list(senders)), _CLAIMABLE)
 
@@ -165,14 +169,17 @@ class Inbox:
         try:
             reply = await self._responder.reply(message.message_type, message.body)
             if reply is not None:
-                result = {"status": "answered", "reply_text": reply.text, "intent": reply.intent}
+                note = await self._note(message, reply)
+                text = "\n\n".join(part for part in (reply.text, note) if part)
+                result = {"status": "answered", "reply_text": text, "intent": reply.intent}
                 if reply.failure:
                     result |= _failed(reply.failure.reason, reply.failure.code)
                 result["reply_message_id"] = await self._senders[message.channel].send_text(
                     Recipient(phone=message.sender_phone, user_id=message.sender_user_id),
-                    reply.text,
+                    text,
                     reply_to=message.external_message_id,
                 )
+                result["human_offered"] = note == replies.OFFER_HUMAN  # Only if it was sent.
         except SendError as error:
             logger.error("reply_failed", extra={"inbound_id": message_id, "error_code": error.code})
             result |= _failed(error.reason, error.code)
@@ -198,6 +205,22 @@ class Inbox:
                 "status": result["status"],
             },
         )
+
+    async def _note(self, message: InboundMessage, reply: Reply) -> str | None:
+        """What to add about a human. A case is saved first and mentioned afterwards."""
+        try:
+            if reply.escalation:
+                is_new = await self._escalations.open(message, reply.escalation)
+                return replies.PASSED_ON if is_new else replies.ALREADY_PASSED_ON
+            if reply.offer_human and await self._escalations.offer_due(message):
+                return replies.OFFER_HUMAN
+        except Exception as error:
+            logger.error(
+                "escalation_failed",
+                extra={"inbound_id": message.id, "error_type": type(error).__name__},
+            )
+            return replies.NOT_PASSED_ON if reply.escalation else None
+        return None
 
     async def _claim(self, message_id: int) -> InboundMessage | None:
         """Atomically mark a message as ours, or return None if it isn't available."""

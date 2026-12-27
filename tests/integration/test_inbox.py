@@ -1,23 +1,22 @@
 """The inbox against a real PostgreSQL: duplicates, claiming, recovery, failures."""
 
 import asyncio
-from collections.abc import AsyncIterator
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.database.models import AnswerRecord, InboundMessage, MessageDelivery
 from app.main import create_app
 from app.messaging import MockSender, SendError
+from app.services.escalations import Escalations
 from app.services.inbox import Inbox
 from app.llm.base import LLMError
 from app.rag.documents import SourceDocument
 from app.rag.ingestion import ingest
-from app.services.replies import TEXT_ONLY_NOTICE, UNAVAILABLE, UNCONFIRMED
+from app.services.replies import PASSED_ON, TEXT_ONLY_NOTICE, UNAVAILABLE, UNCONFIRMED
 from app.telegram.updates import parse_updates
 from app.whatsapp.payload import IncomingMessage, StatusUpdate
 from app.whatsapp.signature import sign
@@ -46,17 +45,12 @@ def workflow(error: Exception | None = None, answers: tuple[str, ...] = ()) -> W
     return Workflow(FakeLLM(*answers), FakeRetriever(error))
 
 
+def make_inbox(sessions, senders, responder) -> Inbox:
+    return Inbox(sessions, senders, responder, Escalations(sessions, senders))
+
+
 def incoming(content: str = "When?", **changes) -> IncomingMessage:
     return IncomingMessage.model_validate(text_message(content, **changes))
-
-
-@pytest.fixture
-async def sessions(alembic_config) -> AsyncIterator[async_sessionmaker]:
-    engine = create_async_engine(alembic_config.attributes["url"])
-    async with engine.begin() as connection:
-        await connection.execute(text("TRUNCATE inbound_messages, message_deliveries, answers, documents, chunks"))
-    yield async_sessionmaker(engine, expire_on_commit=False)
-    await engine.dispose()
 
 
 @pytest.fixture
@@ -66,7 +60,7 @@ def whatsapp() -> MockSender:
 
 @pytest.fixture
 def inbox(sessions, whatsapp) -> Inbox:
-    return Inbox(sessions, {"whatsapp": whatsapp}, workflow())
+    return make_inbox(sessions, {"whatsapp": whatsapp}, workflow())
 
 
 async def rows(sessions) -> list[InboundMessage]:
@@ -129,7 +123,7 @@ async def test_a_failed_send_is_recorded_and_does_not_stop_the_rest(sessions) ->
                 raise ConnectionError("network down")
             return await super().send_text(*args, **kwargs)
 
-    inbox = Inbox(sessions, {"whatsapp": FailsOnce()}, workflow())
+    inbox = make_inbox(sessions, {"whatsapp": FailsOnce()}, workflow())
     await inbox.process_all(await inbox.store("whatsapp", [incoming(id="1"), incoming(id="2")]))
     assert [row.status for row in await rows(sessions)] == ["failed", "answered"]
 
@@ -187,7 +181,7 @@ async def test_metas_reason_for_a_refusal_is_recorded(sessions) -> None:
         async def send_text(self, *args, **kwargs) -> str:
             raise SendError("Token expired.", code=190)
 
-    inbox = Inbox(sessions, {"whatsapp": Refuses()}, workflow())
+    inbox = make_inbox(sessions, {"whatsapp": Refuses()}, workflow())
     await inbox.process_all(await inbox.store("whatsapp", [incoming()]))
     [row] = await rows(sessions)
     assert (row.status, row.failure_code, row.failure_reason) == ("failed", 190, "Token expired.")
@@ -252,7 +246,7 @@ async def test_simultaneous_statuses_do_not_overwrite_a_later_one(sessions, inbo
 @pytest.mark.anyio
 async def test_each_channel_is_answered_by_its_own_sender(sessions) -> None:
     whatsapp, telegram = MockSender(), MockSender()
-    inbox = Inbox(sessions, {"whatsapp": whatsapp, "telegram": telegram}, workflow())
+    inbox = make_inbox(sessions, {"whatsapp": whatsapp, "telegram": telegram}, workflow())
     ids = await inbox.store("whatsapp", [incoming()])
     ids += await inbox.store("telegram", parse_updates([update_message("When?")]).messages)
     await inbox.process_all(ids)
@@ -306,9 +300,9 @@ async def test_how_an_answer_was_made_is_recorded(sessions, inbox) -> None:
 
 @pytest.mark.anyio
 async def test_a_rejected_answer_is_recorded_with_the_reason_and_the_whole_cost(sessions, whatsapp) -> None:
-    inbox = Inbox(sessions, {"whatsapp": whatsapp}, workflow(answers=(INVENTED,)))
+    inbox = make_inbox(sessions, {"whatsapp": whatsapp}, workflow(answers=(INVENTED,)))
     await inbox.process_all(await inbox.store("whatsapp", [incoming()]))
-    assert [sent.text for sent in whatsapp.sent] == [UNCONFIRMED]
+    assert [sent.text for sent in whatsapp.sent] == [f"{UNCONFIRMED}\n\n{PASSED_ON}"]
     [record] = await answers(sessions)
     assert (record.result, record.problem, record.attempts) == ("rejected", "quote_not_found", 2)
     assert (record.input_tokens, record.output_tokens, record.raw_text) == (200, 20, INVENTED)
@@ -332,7 +326,7 @@ async def test_a_reply_without_the_llm_records_no_answer(sessions, inbox) -> Non
 @pytest.mark.anyio
 async def test_if_the_llm_fails_the_user_is_told_and_the_message_marked_failed(sessions, whatsapp) -> None:
     responder = workflow(LLMError("Gemini embedding failed (HTTP 429).", code=429))
-    inbox = Inbox(sessions, {"whatsapp": whatsapp}, responder)
+    inbox = make_inbox(sessions, {"whatsapp": whatsapp}, responder)
     await inbox.process_all(await inbox.store("whatsapp", [incoming()]))
     assert [sent.text for sent in whatsapp.sent] == [UNAVAILABLE]
     [row] = await rows(sessions)
@@ -347,7 +341,7 @@ async def test_an_answer_that_could_not_be_sent_is_kept(sessions) -> None:
         async def send_text(self, *args, **kwargs) -> str:
             raise SendError("blocked", code=403)
 
-    inbox = Inbox(sessions, {"whatsapp": Refuses()}, workflow())
+    inbox = make_inbox(sessions, {"whatsapp": Refuses()}, workflow())
     await inbox.process_all(await inbox.store("whatsapp", [incoming()]))
     [row] = await rows(sessions)
     assert (row.status, row.failure_code, row.reply_text, row.reply_message_id) == ("failed", 403, REPLY, None)

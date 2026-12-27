@@ -21,16 +21,17 @@ _Last updated: 2026-12-27_
 | 1.4 RAG connected (**completes Phase 1**) | 2026-12-27 | `app/llm/` (Gemini adapter), `app/rag/` (ingestion, search, prompt, answering), `scripts/ingest.py`, `answers` table. Same top 3 as Phase 0 on all 8 labelled questions |
 | 2.1 LangGraph workflow | 2026-12-27 | `app/workflow/`: typed state, 7 nodes, conditional routing, rule-based intents, one error handler. LangSmith tracing switched off in code |
 | 2.2 Answer validation | 2026-12-27 | `app/rag/grounding.py`: quotes and numbers checked in code, one retry, then an honest refusal. JSON output, partial answers marked, time per step logged, migration 0007 |
+| 2.3 Human escalation | 2026-12-27 | `escalations` table (migration 0008), `app/services/escalations.py`, node `escalate`, staff endpoints under `/admin` with a key. A person is offered at most once a day |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 2: workflow, escalation, memory.** 2.1 and 2.2 are complete. Planned: 2.3 human escalation, 2.4 conversation memory.
+**Phase 2: workflow, escalation, memory.** 2.1 to 2.3 are complete. Planned: 2.4 conversation memory.
 
 ## Pending
 
-- Phase 2: human escalation (2.3), conversation memory (2.4)
+- Phase 2: conversation memory (2.4)
 - Phase 3: Hybrid search (vector baseline → full-text → RRF)
 - Phase 4: Evaluation framework
 - Phase 5: Security and guardrails
@@ -92,6 +93,13 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | 2026-12-27 | Nine faults put into the check and the workflow on purpose | All 9 caught |
 | 2026-12-27 | Real server and Gemini, 13 simulated messages | 9 supported and correct, 1 partial, 3 "not found" (one of them wrongly: the evidence was not retrieved). No answer rejected, so the retry has run only in tests. 1.1-6.5 s; no private data in the logs |
 | 2026-12-27 | Real phone with Telegram (2.2) | 5 of 5 correct: 2 supported, 1 partial with the note, 2 "not found"; none rejected; 1.8-5.0 s; no message text in the application log |
+| 2026-12-27 | `python -m pytest -q` (2.3, before implementation) | 3 collection errors (expected TDD red step) |
+| 2026-12-27 | `python -m pytest -q` (first implementation) | 1 failed: a staff reply of only spaces was accepted; fixed |
+| 2026-12-27 | Tests in another order | The 2.1 tracing test failed after tests that build a workflow; its fixture reset only one of two switches; fixed |
+| 2026-12-27 | `python -m pytest -q` | 577 passed, 4 deselected |
+| 2026-12-27 | Ten faults put into escalation on purpose | All 10 caught |
+| 2026-12-27 | Real server and Gemini, simulated messages and staff requests | Offer once, one case, reply sent, second reply 409, no key 401; no secrets or message text in the logs |
+| 2026-12-28 | Real phone with Telegram, staff side in `/docs` | 4 of 4 messages correct (offer once, one case, second request recognised); the staff reply was delivered and resolved the case; closing it again gave 409; no errors in the log |
 
 ## Known issues
 
@@ -102,7 +110,10 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 - The model doesn't always respect "at most three sentences". Only the limit of 800 output tokens is enforced. Since 2.2 a cut-off answer is invalid JSON and is rejected.
 - ~~Citations are not checked and sometimes missing.~~ **Resolved in 2.2:** without a verified quote, no answer is sent.
 - The answer check compares words and numbers, not meaning: a wrong conclusion from a real quote passes. Calculated numbers are refused.
-- "I want a human" is recognised and answered honestly, but nobody is informed yet (2.3).
+- Staff are not notified of new cases; they must open the list.
+- "I don't want to talk to a human" is taken for a request and opens a case.
+- Staff share one key, and wrong attempts are not limited (Phase 5).
+- Users who misuse the escalation are not detected. Possible: a limit of cases per day, or muting by staff. To be decided.
 - Some answers are slow (2 of 13 took 4.9 and 6.5 s). Measured in 2.2: the time is spent in the Gemini chat call (4.5 and 5.7 s), not in the search (under 30 ms). Whether the SDK repeated an attempt isn't recorded.
 - Intents are recognised by English rules. Everything else counts as a question.
 - Not yet seen with the real Meta: duplicate or out-of-order deliveries. Tests cover both.
@@ -144,3 +155,4 @@ Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is commi
 | Documents ingested by command, skipped by hash; every answer recorded; outages never reported as "not found" | See ADR-010 in DECISIONS.md |
 | LangGraph for the steps from message to reply; intents by rules; delivery stays in the inbox | See ADR-011 in DECISIONS.md |
 | Quotes and numbers of each answer checked by code, one retry, then refusal | See ADR-012 in DECISIONS.md |
+| Escalation is a saved case, answered through endpoints with a key | See ADR-013 in DECISIONS.md |

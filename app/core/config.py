@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     # Issued by @BotFather. Setting it switches the Telegram channel on.
     telegram_bot_token: SecretStr | None = None
 
+    # Chosen by us. Setting it switches the staff's endpoints (/admin) on.
+    admin_api_key: SecretStr | None = None
+
     @property
     def database_url(self) -> URL | None:
         """The SQLAlchemy URL, or None when no password is configured."""
@@ -94,6 +97,7 @@ class Settings(BaseSettings):
         "whatsapp_app_secret",
         "whatsapp_access_token",
         "telegram_bot_token",
+        "admin_api_key",
     )
     @classmethod
     def _blank_means_missing(cls, value: SecretStr | None) -> SecretStr | None:
@@ -106,6 +110,14 @@ class Settings(BaseSettings):
         # It becomes part of every request's URL.
         if value and not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", value.get_secret_value()):
             raise ValueError("not a bot token; expected <digits>:<letters>, as @BotFather sends it")
+        return value
+
+    @field_validator("admin_api_key")
+    @classmethod
+    def _admin_key_is_long_enough(cls, value: SecretStr | None) -> SecretStr | None:
+        # The endpoints may be public, for example through ngrok.
+        if value and not re.fullmatch(r"[!-~]{16,}", value.get_secret_value()):
+            raise ValueError("use at least 16 letters, digits or symbols, without spaces")
         return value
 
     @field_validator("log_level", mode="before")

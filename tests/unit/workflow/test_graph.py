@@ -3,6 +3,7 @@
 import asyncio
 import logging
 
+import langsmith
 import pytest
 from langchain_core.tracers.context import _tracing_v2_is_enabled
 from langsmith._internal import _context
@@ -44,7 +45,6 @@ async def run(workflow: Workflow, text: str | None, message_type: str = "text") 
         ("text", "x" * (MAX_QUESTION_CHARACTERS + 1), ["validate"], replies.TOO_LONG),
         ("text", "Hello!", ["validate", "classify", "reply_directly"], replies.GREETING),
         ("text", "thank you", ["validate", "classify", "reply_directly"], replies.YOU_ARE_WELCOME),
-        ("text", "I want to talk to a human", ["validate", "classify", "reply_directly"], replies.NO_HUMAN_YET),
     ],
 )
 async def test_these_messages_never_reach_the_llm(message_type, text, path, expected) -> None:
@@ -75,7 +75,7 @@ async def test_nodes_write_only_known_fields() -> None:
     # LangGraph drops a misspelt field without an error.
     workflow = Workflow(FakeLLM(), FakeRetriever())
     known = set(State.__annotations__)
-    for text in ("When?", "hi", "/start"):
+    for text in ("When?", "hi", "/start", "human"):
         state: State = {"message_type": "text", "text": text}
         for node in (await run(workflow, text))[0]:
             written = await getattr(workflow, f"_{node}")(state)
@@ -147,10 +147,36 @@ async def test_if_the_retry_fails_the_bot_is_unavailable() -> None:
     assert (reply.text, reply.failure.code) == (replies.UNAVAILABLE, 429)
 
 
-async def test_the_bot_does_not_claim_that_a_human_will_come() -> None:
-    reply = await Workflow(FakeLLM(), FakeRetriever()).reply("text", "talk to a human")
-    assert reply.intent == "human_request"
-    assert "cannot connect" in reply.text
+# --- Passing on to a human ---------------------------------------------------------
+
+
+async def test_a_request_for_a_human_needs_no_llm() -> None:
+    workflow = Workflow(None, None)
+    assert (await run(workflow, "I want to talk to a human"))[0] == ["validate", "classify", "escalate"]
+    reply = await workflow.reply("text", "I want to talk to a human")
+    # No text: only the inbox knows whether the case could be saved.
+    assert (reply.text, reply.intent, reply.escalation) == ("", "human_request", "user_request")
+
+
+async def test_an_unconfirmed_answer_is_passed_on() -> None:
+    path, _ = await run(Workflow(FakeLLM(INVENTED), FakeRetriever()), "When?")
+    assert path[-3:] == ["check", "respond", "escalate"]
+    reply = await Workflow(FakeLLM(INVENTED), FakeRetriever()).reply("text", "When?")
+    assert (reply.text, reply.escalation, reply.offer_human) == (replies.UNCONFIRMED, "unconfirmed", False)
+
+
+@pytest.mark.parametrize(
+    ("answer", "offered"), [(draft(), False), (draft(coverage="partial"), True), (NOTHING_FOUND, True)]
+)
+async def test_a_human_is_offered_if_the_answer_is_missing_or_incomplete(answer, offered) -> None:
+    reply = await Workflow(FakeLLM(answer), FakeRetriever()).reply("text", "When?")
+    assert (reply.escalation, reply.offer_human) == (None, offered)
+
+
+async def test_a_failure_is_not_passed_on() -> None:
+    # Otherwise an outage of Gemini would open a case for every question.
+    reply = await Workflow(FakeLLM(), FakeRetriever(LLMError("down"))).reply("text", "When?")
+    assert (reply.escalation, reply.offer_human) == (None, False)
 
 
 # --- Failures --------------------------------------------------------------------
@@ -223,6 +249,7 @@ def tracing_switched_on(monkeypatch):
 @pytest.mark.security
 async def test_questions_are_never_traced_to_langsmith(tracing_switched_on) -> None:
     # LangGraph brings a client that uploads every run, with its text.
+    langsmith.configure(enabled=None)  # Forget what an earlier test's workflow switched off.
     assert _tracing_v2_is_enabled() is True  # Otherwise this test proves nothing.
     Workflow(FakeLLM(), FakeRetriever())
     assert _tracing_v2_is_enabled() is False

@@ -115,3 +115,20 @@ def test_gemini_is_off_without_a_key_and_has_default_models() -> None:
 def test_a_blank_model_name_is_rejected() -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, gemini_chat_model="")
+
+
+# --- The staff's key -------------------------------------------------------------------
+
+
+@pytest.mark.security
+@pytest.mark.parametrize("value", ["short-key", "x" * 15, "with a space in it", "nön-ascii-characters"])
+def test_a_weak_admin_key_is_rejected_without_repeating_it(value: str) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None, admin_api_key=value)
+    assert value not in str(error.value)
+
+
+def test_the_admin_endpoints_are_off_without_a_key() -> None:
+    assert Settings(_env_file=None).admin_api_key is None
+    assert Settings(_env_file=None, admin_api_key=" ").admin_api_key is None
+    assert Settings(_env_file=None, admin_api_key="x" * 16).admin_api_key is not None

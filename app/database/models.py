@@ -14,10 +14,13 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    Index,
     MetaData,
     Text,
     UniqueConstraint,
+    false,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -99,6 +102,7 @@ class InboundMessage(Base):
     intent: Mapped[str | None] = mapped_column(Text)  # See workflow/intent.py.
     reply_text: Mapped[str | None] = mapped_column(Text)
     reply_message_id: Mapped[str | None] = mapped_column(Text)
+    human_offered: Mapped[bool] = mapped_column(server_default=false())  # In the reply.
     # Why sending failed. The code is missing if the channel didn't give one.
     failure_code: Mapped[int | None]
     failure_reason: Mapped[str | None] = mapped_column(Text)
@@ -130,6 +134,38 @@ class AnswerRecord(Base):
     thought_tokens: Mapped[int]
     duration_ms: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Escalation(Base):
+    """A case that a person has to answer. See services/escalations.py."""
+
+    __tablename__ = "escalations"
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'sending', 'resolved')", name="known_status"),
+        CheckConstraint("reason IN ('user_request', 'unconfirmed')", name="known_reason"),
+        # One unfinished case per user, whatever happens at the same moment.
+        Index(
+            "uq_escalations_unfinished",
+            "channel",
+            "sender",
+            unique=True,
+            postgresql_where=text("status <> 'resolved'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    # Unique: a message processed again after a crash opens no second case.
+    inbound_message_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("inbound_messages.id", ondelete="CASCADE"), unique=True
+    )
+    channel: Mapped[str] = mapped_column(Text)
+    sender: Mapped[str] = mapped_column(Text)  # The user ID, or else the phone number.
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reply_text: Mapped[str | None] = mapped_column(Text)  # Missing: closed without a reply.
+    reply_message_id: Mapped[str | None] = mapped_column(Text)
 
 
 class MessageDelivery(Base):

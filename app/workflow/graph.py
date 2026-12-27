@@ -1,13 +1,14 @@
 """The workflow: which step follows which.
 
     validate ─► classify ─► retrieve ─► prepare ─► generate ─► check ─► respond
-        │           │                                  ▲          │
-        │           │                                  └── once ──┘ if rejected
-        │           └─► reply_directly (greeting, thanks, wants a human)
+        │           │                                  ▲          │          │
+        │           │                                  └── once ──┘          ▼ if rejected twice
+        │           ├─► escalate (wants a human)                          escalate
+        │           └─► reply_directly (greeting, thanks)
         └─► end (fixed reply, or none)
 
-It only decides what to say. The inbox delivers it and handles duplicates and
-crashes. If a node raises, `on_failure` ends the run with an honest reply.
+It only decides what to say and whether a person must help. The inbox saves the
+case, delivers the reply, and handles duplicates and crashes. If a node raises, `on_failure` ends the run with an honest reply.
 """
 
 import logging
@@ -30,7 +31,7 @@ from app.workflow.state import State
 logger = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 2  # Each one costs a chat call.
-# The longest path has 9 steps. LangGraph's own limit is about 10,000.
+# The longest path has 10 steps. LangGraph's own limit is about 10,000.
 MAX_STEPS = 15
 
 _ANSWER_SCHEMA = Draft.model_json_schema()
@@ -38,7 +39,6 @@ _ANSWER_SCHEMA = Draft.model_json_schema()
 _DIRECT_REPLIES = {
     "greeting": replies.GREETING,
     "thanks": replies.YOU_ARE_WELCOME,
-    "human_request": replies.NO_HUMAN_YET,
 }
 
 
@@ -61,6 +61,7 @@ class Workflow:
         graph.add_node("validate", self._validate)
         graph.add_node("classify", self._classify)
         graph.add_node("reply_directly", self._reply_directly)
+        graph.add_node("escalate", self._escalate)
         graph.add_node("retrieve", self._retrieve)
         graph.add_node("prepare", self._prepare)
         graph.add_node("generate", self._generate)
@@ -75,7 +76,8 @@ class Workflow:
         graph.add_edge("prepare", "generate")
         graph.add_edge("generate", "check")
         graph.add_conditional_edges("check", _after_check)
-        graph.add_edge("respond", END)
+        graph.add_conditional_edges("respond", _after_respond)
+        graph.add_edge("escalate", END)
         self.graph = graph.compile()
 
     async def reply(self, message_type: str, text: str | None) -> Reply | None:
@@ -101,12 +103,15 @@ class Workflow:
         _log(state, duration_ms, steps_ms)
         if "reply_text" not in state:
             return None
+        answer = state.get("answer")
         return Reply(
             state["reply_text"],
             intent=state.get("intent"),
-            answer=state.get("answer"),
+            answer=answer,
             failure=state.get("failure"),
             duration_ms=duration_ms,
+            escalation=state.get("escalation"),
+            offer_human=answer is not None and answer.verdict.result in ("partial", "not_found"),
         )
 
     # --- Nodes: each returns only the fields it adds. LangGraph silently drops
@@ -129,6 +134,12 @@ class Workflow:
 
     async def _reply_directly(self, state: State) -> State:
         return {"reply_text": _DIRECT_REPLIES[state["intent"]]}
+
+    async def _escalate(self, state: State) -> State:
+        """Only a wish. The inbox saves the case and tells the user if that worked."""
+        if state["intent"] == "human_request":
+            return {"escalation": "user_request", "reply_text": ""}
+        return {"escalation": "unconfirmed"}
 
     async def _retrieve(self, state: State) -> State:
         if self._retriever is None:
@@ -191,12 +202,20 @@ def _after_check(state: State) -> Literal["generate", "respond"]:
     return "generate" if rejected and len(state["generations"]) < MAX_ATTEMPTS else "respond"
 
 
-def _after_classify(state: State) -> Literal["reply_directly", "retrieve"]:
+def _after_respond(state: State) -> Literal["escalate", "__end__"]:
+    return "escalate" if state["verdict"].result == "rejected" else END
+
+
+def _after_classify(state: State) -> Literal["escalate", "reply_directly", "retrieve"]:
+    if state["intent"] == "human_request":
+        return "escalate"
     return "reply_directly" if state["intent"] in _DIRECT_REPLIES else "retrieve"
 
 
 def _log(state: State, duration_ms: int, steps_ms: dict[str, int]) -> None:
     details = {"intent": state.get("intent"), "duration_ms": duration_ms, "steps_ms": steps_ms}
+    if escalation := state.get("escalation"):
+        details["escalation"] = escalation
     if answer := state.get("answer"):
         details |= {
             "result": answer.verdict.result,

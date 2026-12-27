@@ -10,8 +10,8 @@ import asyncpg
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import URL
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy import URL, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings
@@ -32,6 +32,7 @@ def test_settings() -> Settings:
             "whatsapp_access_token": None,
             "telegram_bot_token": None,
             "gemini_api_key": None,
+            "admin_api_key": None,
         }
     )
 
@@ -59,6 +60,18 @@ def alembic_config(test_settings: Settings) -> Config:
     config.attributes["url"] = test_settings.database_url
     command.upgrade(config, "head")
     return config
+
+
+@pytest.fixture
+async def sessions(alembic_config) -> AsyncIterator[async_sessionmaker]:
+    """Real transactions on emptied tables, for code that opens its own sessions."""
+    engine = create_async_engine(alembic_config.attributes["url"])
+    async with engine.begin() as connection:
+        await connection.execute(text(
+            "TRUNCATE inbound_messages, message_deliveries, answers, escalations, documents, chunks"
+        ))
+    yield async_sessionmaker(engine, expire_on_commit=False)
+    await engine.dispose()
 
 
 @pytest.fixture

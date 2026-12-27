@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.api.routes import health, whatsapp
+from app.api.routes import admin, health, whatsapp
 from app.core.config import Settings
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
@@ -20,6 +20,7 @@ from app.llm.base import LanguageModel
 from app.llm.gemini import Gemini
 from app.messaging import Channel, MessageSender, MockSender
 from app.rag.retrieval import Retriever
+from app.services.escalations import Escalations
 from app.services.inbox import Inbox
 from app.telegram.client import TelegramClient
 from app.telegram.poller import poll_forever
@@ -116,15 +117,19 @@ def create_app(settings: Settings | None = None, *, llm: LanguageModel | None = 
     if app.state.telegram is not None:
         senders["telegram"] = app.state.telegram
     app.state.llm = llm or create_llm(settings)
-    app.state.inbox = None
+    app.state.inbox = app.state.escalations = None
     if app.state.engine is not None and senders:
         sessions = async_sessionmaker(app.state.engine, expire_on_commit=False)
         retriever = Retriever(sessions, app.state.llm) if app.state.llm else None
-        app.state.inbox = Inbox(sessions, senders, Workflow(app.state.llm, retriever))
+        app.state.escalations = Escalations(sessions, senders)
+        workflow = Workflow(app.state.llm, retriever)
+        app.state.inbox = Inbox(sessions, senders, workflow, app.state.escalations)
     app.add_middleware(
         RequestContextMiddleware,
         log_exception_messages=settings.app_env == "development",
     )
     app.include_router(health.router)
     app.include_router(whatsapp.router)
+    if settings.admin_api_key is not None:
+        app.include_router(admin.router)
     return app
