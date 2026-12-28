@@ -17,7 +17,7 @@ from phase0.config import load_gemini_settings
 from phase0.documents import load_documents
 from phase0.embeddings import EmbeddingCache
 from phase0.llm_call import create_client
-from phase0.rag import CACHE_PATH, DIMENSIONS, DOCUMENTS_PATH
+from phase0.rag import CACHE_PATH, DIMENSIONS, DOCUMENTS_PATH, PHASE0_DOCUMENTS
 from phase0.retrieval import RetrievedChunk, build_index, retrieve
 
 # (size, overlap) in words
@@ -58,7 +58,7 @@ def main() -> None:
     settings = load_gemini_settings(os.environ)
     client = create_client(settings)
     cache = EmbeddingCache(CACHE_PATH)
-    documents = load_documents(DOCUMENTS_PATH)
+    documents = load_documents(DOCUMENTS_PATH, PHASE0_DOCUMENTS)
 
     print("Rank of the evidence chunk per question ('-' = in no single chunk)\n")
     print(f"{'size/overlap':<13}{'chunks':>7}  {'ranks Q1..Q8':<34}{'hit@1':>6}{'hit@3':>6}{'words@3':>9}")

@@ -2,7 +2,7 @@
 
 A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with hybrid search (pgvector + PostgreSQL full-text search, fused with Reciprocal Rank Fusion). It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
 
-> **Status:** early development. Phases 0 (fundamentals), 1 (backend) and 2 (workflow) are complete. The bot answers questions from the documents with vector search in PostgreSQL, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says so, and a person can take over: the case is saved, and staff answer it through protected endpoints. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. Hybrid search is planned, not built. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status:** early development. Phases 0 (fundamentals), 1 (backend) and 2 (workflow) are complete. The bot answers questions from the documents with vector search in PostgreSQL, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says so, and a person can take over: the case is saved, and staff answer it through protected endpoints. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. Phase 3 (hybrid search) has started: the vector search is measured, full-text search and fusion are not built yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
 > This README grows as each feature is actually built and tested.
 
 ## How a message is answered
@@ -44,6 +44,16 @@ Staff use these endpoints, for example at `/docs` in development. They need the 
 | `GET /admin/escalations/{id}` | one case with the user's recent messages |
 | `POST /admin/escalations/{id}/reply` | send an answer to the user's chat and resolve the case |
 | `POST /admin/escalations/{id}/close` | resolve it without a message |
+
+## Measuring the search
+
+`evaluation/retrieval_questions.json` holds 44 labelled questions of six types, each with the exact evidence it needs. This command runs the bot's own search on the development half and prints the scores:
+
+```powershell
+python -m evaluation.retrieval         # needs the database and ingested documents; no chat calls
+```
+
+Vector search, 19 answerable questions, 69 chunks: at least one piece of the needed evidence is in the first three passages for **17 of 19** (Hit@3); Recall@3 is 0.87 and MRR 0.83. The weak spots are look-alike courses and questions that need two documents. The set is small and self-written, so only large differences mean something. The other half is kept for the final comparison with hybrid search.
 
 ## Documentation
 

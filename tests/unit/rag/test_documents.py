@@ -9,6 +9,7 @@ from phase0.chunking import chunk_document
 from phase0.documents import load_documents as phase0_load
 from phase0.rag import CHUNK_OVERLAP as PHASE0_OVERLAP
 from phase0.rag import CHUNK_SIZE as PHASE0_SIZE
+from phase0.rag import PHASE0_DOCUMENTS
 
 pytestmark = pytest.mark.unit
 COLLEGE_DOCS = Path(__file__).parents[3] / "data" / "college_docs"
@@ -20,7 +21,9 @@ def test_the_college_documents_give_the_same_chunks_as_phase_0() -> None:
     theirs = [(d.doc_id, d.title, [c.text for c in chunk_document(d, size=PHASE0_SIZE, overlap=PHASE0_OVERLAP)])
               for d in phase0_load(COLLEGE_DOCS)]
     assert ours == theirs
-    assert sum(len(chunks) for _, _, chunks in ours) == 18
+    assert sum(len(chunks) for _, _, chunks in ours) == 69
+    phase0 = phase0_load(COLLEGE_DOCS, PHASE0_DOCUMENTS)
+    assert sum(len(chunks) for key, _, chunks in ours if key in {d.doc_id for d in phase0}) == 18
 
 
 def test_windows_overlap_and_keep_line_breaks() -> None:

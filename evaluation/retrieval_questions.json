@@ -1,0 +1,524 @@
+[
+ {
+  "id": "direct-1",
+  "type": "direct",
+  "split": "dev",
+  "question": "What is the fine for an overdue library book?",
+  "evidence": [
+   {
+    "document": "library_rules",
+    "text": "The fine for an overdue book is Rs. 5 per day."
+   }
+  ]
+ },
+ {
+  "id": "direct-2",
+  "type": "direct",
+  "split": "test",
+  "question": "When is breakfast served in the mess?",
+  "evidence": [
+   {
+    "document": "hostel_rules",
+    "text": "Breakfast is served from 7:30 AM to 9:00 AM"
+   }
+  ]
+ },
+ {
+  "id": "direct-3",
+  "type": "direct",
+  "split": "dev",
+  "question": "How many marks do I need to pass a course?",
+  "evidence": [
+   {
+    "document": "examination_regulations",
+    "text": "A student needs at least 40 marks in total"
+   }
+  ]
+ },
+ {
+  "id": "direct-4",
+  "type": "direct",
+  "split": "test",
+  "question": "What CGPA is needed to register for campus placements?",
+  "evidence": [
+   {
+    "document": "placement_policy",
+    "text": "A CGPA of at least 6.5 and no open backlogs are required"
+   }
+  ]
+ },
+ {
+  "id": "direct-5",
+  "type": "direct",
+  "split": "dev",
+  "question": "How often must the network password be changed?",
+  "evidence": [
+   {
+    "document": "computer_lab_rules",
+    "text": "The password must be changed every 90 days."
+   }
+  ]
+ },
+ {
+  "id": "direct-6",
+  "type": "direct",
+  "split": "test",
+  "question": "When are fees for the even semester due?",
+  "evidence": [
+   {
+    "document": "fee_structure",
+    "text": "fees for the even semester are due by 15 January"
+   }
+  ]
+ },
+ {
+  "id": "direct-7",
+  "type": "direct",
+  "split": "dev",
+  "question": "How much does a transcript cost?",
+  "evidence": [
+   {
+    "document": "forms_and_certificates",
+    "text": "A transcript costs Rs. 400 per copy"
+   }
+  ]
+ },
+ {
+  "id": "direct-8",
+  "type": "direct",
+  "split": "test",
+  "question": "How many days of duty leave can I get per semester?",
+  "evidence": [
+   {
+    "document": "attendance_policy",
+    "text": "receive duty leave for up to 10 working days per semester"
+   }
+  ]
+ },
+ {
+  "id": "paraphrase-1",
+  "type": "paraphrase",
+  "split": "dev",
+  "question": "Somebody is bullying new students, whom can I call at night?",
+  "evidence": [
+   {
+    "document": "student_support",
+    "text": "report it at any hour on the anti-ragging helpline, extension 555"
+   }
+  ]
+ },
+ {
+  "id": "paraphrase-2",
+  "type": "paraphrase",
+  "split": "test",
+  "question": "I feel stressed and want to talk to someone in private.",
+  "evidence": [
+   {
+    "document": "student_support",
+    "text": "A counsellor can be met in room S-12 on Tuesday and Thursday."
+   }
+  ]
+ },
+ {
+  "id": "paraphrase-3",
+  "type": "paraphrase",
+  "split": "dev",
+  "question": "Can my parents come up to see my bedroom?",
+  "evidence": [
+   {
+    "document": "hostel_rules",
+    "text": "Visitors may not enter student rooms at any time."
+   }
+  ]
+ },
+ {
+  "id": "paraphrase-4",
+  "type": "paraphrase",
+  "split": "test",
+  "question": "I dropped a novel in the river, what do I have to pay?",
+  "evidence": [
+   {
+    "document": "library_rules",
+    "text": "A student who loses a book pays twice its current price."
+   }
+  ]
+ },
+ {
+  "id": "paraphrase-5",
+  "type": "paraphrase",
+  "split": "dev",
+  "question": "What if I skip a job interview without telling anyone?",
+  "evidence": [
+   {
+    "document": "placement_policy",
+    "text": "A student who misses an interview without notice is barred from the next three drives."
+   }
+  ]
+ },
+ {
+  "id": "paraphrase-6",
+  "type": "paraphrase",
+  "split": "test",
+  "question": "My family is poor, can I pay less for my studies?",
+  "evidence": [
+   {
+    "document": "fee_structure",
+    "text": "The need-based scholarship covers 25 percent of tuition"
+   }
+  ]
+ },
+ {
+  "id": "paraphrase-7",
+  "type": "paraphrase",
+  "split": "dev",
+  "question": "I went home for a week, do I get money back for the food?",
+  "evidence": [
+   {
+    "document": "hostel_rules",
+    "text": "can apply for a mess rebate of Rs. 120 per day"
+   }
+  ]
+ },
+ {
+  "id": "paraphrase-8",
+  "type": "paraphrase",
+  "split": "test",
+  "question": "The website shows me as absent although I was in class.",
+  "evidence": [
+   {
+    "document": "attendance_policy",
+    "text": "A student who finds a mistake must report it to the class teacher within one week"
+   }
+  ]
+ },
+ {
+  "id": "exact_term-1",
+  "type": "exact_term",
+  "split": "dev",
+  "question": "What is form EX-7 for?",
+  "evidence": [
+   {
+    "document": "forms_and_certificates",
+    "text": "Form EX-7 is used to request a scribe"
+   }
+  ]
+ },
+ {
+  "id": "exact_term-2",
+  "type": "exact_term",
+  "split": "test",
+  "question": "AC-9",
+  "evidence": [
+   {
+    "document": "forms_and_certificates",
+    "text": "Form AC-9 is used to take a break from studies"
+   }
+  ]
+ },
+ {
+  "id": "exact_term-3",
+  "type": "exact_term",
+  "split": "dev",
+  "question": "Who may use L-204?",
+  "evidence": [
+   {
+    "document": "computer_lab_rules",
+    "text": "Laboratory L-204 has the machines with graphics cards"
+   }
+  ]
+ },
+ {
+  "id": "exact_term-4",
+  "type": "exact_term",
+  "split": "test",
+  "question": "Where does route R-3 go?",
+  "evidence": [
+   {
+    "document": "transport_rules",
+    "text": "Route R-3 runs from Hill Colony through the government hospital"
+   }
+  ]
+ },
+ {
+  "id": "exact_term-5",
+  "type": "exact_term",
+  "split": "dev",
+  "question": "What does Dr. Rohan Das teach?",
+  "evidence": [
+   {
+    "document": "electronics_course_catalogue",
+    "text": "carries 3 credits and is taught by Dr. Rohan Das"
+   }
+  ]
+ },
+ {
+  "id": "exact_term-6",
+  "type": "exact_term",
+  "split": "test",
+  "question": "Parking Zone B",
+  "evidence": [
+   {
+    "document": "transport_rules",
+    "text": "Students may park two-wheelers in Parking Zone B"
+   }
+  ]
+ },
+ {
+  "id": "exact_term-7",
+  "type": "exact_term",
+  "split": "dev",
+  "question": "bonafide certificate",
+  "evidence": [
+   {
+    "document": "forms_and_certificates",
+    "text": "A bonafide certificate is free and is issued within two working days."
+   }
+  ]
+ },
+ {
+  "id": "exact_term-8",
+  "type": "exact_term",
+  "split": "test",
+  "question": "EC-312 credits",
+  "evidence": [
+   {
+    "document": "electronics_course_catalogue",
+    "text": "is taken together with EC-302 and carries 2 credits"
+   }
+  ]
+ },
+ {
+  "id": "look_alike-1",
+  "type": "look_alike",
+  "split": "dev",
+  "question": "What is the prerequisite for EC-302?",
+  "evidence": [
+   {
+    "document": "electronics_course_catalogue",
+    "text": "The prerequisite is EC-202 Digital Circuits."
+   }
+  ]
+ },
+ {
+  "id": "look_alike-2",
+  "type": "look_alike",
+  "split": "test",
+  "question": "What is the prerequisite for CS-301?",
+  "evidence": [
+   {
+    "document": "course_catalogue",
+    "text": "The prerequisite is CS-201 Data Structures."
+   }
+  ]
+ },
+ {
+  "id": "look_alike-3",
+  "type": "look_alike",
+  "split": "dev",
+  "question": "How many students can take CS-405?",
+  "evidence": [
+   {
+    "document": "course_catalogue",
+    "text": "limited to 60 students"
+   }
+  ]
+ },
+ {
+  "id": "look_alike-4",
+  "type": "look_alike",
+  "split": "test",
+  "question": "How many students can take EC-405?",
+  "evidence": [
+   {
+    "document": "electronics_course_catalogue",
+    "text": "limited to 40 students"
+   }
+  ]
+ },
+ {
+  "id": "look_alike-5",
+  "type": "look_alike",
+  "split": "dev",
+  "question": "How much is a bus pass for route R-2?",
+  "evidence": [
+   {
+    "document": "transport_rules",
+    "text": "Rs. 10,500 for Route R-2"
+   }
+  ]
+ },
+ {
+  "id": "look_alike-6",
+  "type": "look_alike",
+  "split": "test",
+  "question": "Which form do I need to change my branch?",
+  "evidence": [
+   {
+    "document": "forms_and_certificates",
+    "text": "Form AC-5 is used to apply for a branch change"
+   }
+  ]
+ },
+ {
+  "id": "look_alike-7",
+  "type": "look_alike",
+  "split": "dev",
+  "question": "What is the fee for the supplementary examination?",
+  "evidence": [
+   {
+    "document": "examination_regulations",
+    "text": "The supplementary examination fee is Rs. 800 per course."
+   }
+  ]
+ },
+ {
+  "id": "look_alike-8",
+  "type": "look_alike",
+  "split": "test",
+  "question": "How much does a new identity card cost?",
+  "evidence": [
+   {
+    "document": "forms_and_certificates",
+    "text": "A new card costs Rs. 250"
+   }
+  ]
+ },
+ {
+  "id": "two_documents-1",
+  "type": "two_documents",
+  "split": "dev",
+  "question": "How much are the hostel fee and the bus pass for route R-1?",
+  "evidence": [
+   {
+    "document": "fee_structure",
+    "text": "The hostel fee is Rs. 24,000 per semester for a shared room"
+   },
+   {
+    "document": "transport_rules",
+    "text": "A bus pass costs Rs. 9,000 per semester for Route R-1"
+   }
+  ]
+ },
+ {
+  "id": "two_documents-2",
+  "type": "two_documents",
+  "split": "test",
+  "question": "When do the library and the health centre close on weekdays?",
+  "evidence": [
+   {
+    "document": "library_rules",
+    "text": "open from 8:00 AM to 9:00 PM from Monday to Friday"
+   },
+   {
+    "document": "student_support",
+    "text": "The health centre is open from 8:00 AM to 8:00 PM every day"
+   }
+  ]
+ },
+ {
+  "id": "two_documents-3",
+  "type": "two_documents",
+  "split": "dev",
+  "question": "What are all the reasons a student can be stopped from writing an examination?",
+  "evidence": [
+   {
+    "document": "attendance_policy",
+    "text": "A student below this limit is not allowed to write the end-semester examination"
+   },
+   {
+    "document": "fee_structure",
+    "text": "A student whose fees are unpaid 30 days after the due date cannot register for examinations."
+   }
+  ]
+ },
+ {
+  "id": "two_documents-4",
+  "type": "two_documents",
+  "split": "test",
+  "question": "Which prerequisites do CS-405 and EC-405 have?",
+  "evidence": [
+   {
+    "document": "course_catalogue",
+    "text": "The prerequisites are CS-301 Database Systems and MA-203 Probability."
+   },
+   {
+    "document": "electronics_course_catalogue",
+    "text": "The prerequisites are EC-302 Microprocessors and CS-201 Data Structures."
+   }
+  ]
+ },
+ {
+  "id": "two_documents-5",
+  "type": "two_documents",
+  "split": "dev",
+  "question": "What does it cost to replace a lost bus pass and a lost hall ticket?",
+  "evidence": [
+   {
+    "document": "transport_rules",
+    "text": "A lost pass is replaced for Rs. 150"
+   },
+   {
+    "document": "forms_and_certificates",
+    "text": "Form EX-2 is used to request a duplicate hall ticket and costs Rs. 100."
+   }
+  ]
+ },
+ {
+  "id": "two_documents-6",
+  "type": "two_documents",
+  "split": "test",
+  "question": "What are the fines for an iron in my room and for riding without a helmet?",
+  "evidence": [
+   {
+    "document": "hostel_rules",
+    "text": "the student pays a fine of Rs. 1,000"
+   },
+   {
+    "document": "transport_rules",
+    "text": "Riding without a helmet leads to a fine of Rs. 500."
+   }
+  ]
+ },
+ {
+  "id": "no_answer-1",
+  "type": "no_answer",
+  "split": "dev",
+  "question": "Is there a swimming pool on the campus?",
+  "evidence": []
+ },
+ {
+  "id": "no_answer-2",
+  "type": "no_answer",
+  "split": "test",
+  "question": "What is the WiFi speed in the hostel?",
+  "evidence": []
+ },
+ {
+  "id": "no_answer-3",
+  "type": "no_answer",
+  "split": "dev",
+  "question": "Who is the principal of the college?",
+  "evidence": []
+ },
+ {
+  "id": "no_answer-4",
+  "type": "no_answer",
+  "split": "test",
+  "question": "What is the prerequisite for CS-410?",
+  "evidence": []
+ },
+ {
+  "id": "no_answer-5",
+  "type": "no_answer",
+  "split": "dev",
+  "question": "Can I bring my dog to the hostel?",
+  "evidence": []
+ },
+ {
+  "id": "no_answer-6",
+  "type": "no_answer",
+  "split": "test",
+  "question": "How much is the fee for the MBBS programme?",
+  "evidence": []
+ }
+]

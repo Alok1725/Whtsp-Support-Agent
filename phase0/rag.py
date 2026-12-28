@@ -24,6 +24,10 @@ from phase0.retrieval import RetrievedChunk, VectorIndex, build_index, retrieve
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DOCUMENTS_PATH = PROJECT_ROOT / "data" / "college_docs"
+# The recorded Phase 0 results are for these five. More were added in Milestone 3.1.
+PHASE0_DOCUMENTS = frozenset(
+    {"attendance_policy", "course_catalogue", "examination_regulations", "fee_structure", "hostel_rules"}
+)
 CACHE_PATH = PROJECT_ROOT / ".cache" / "embeddings.json"
 
 DIMENSIONS = 768
@@ -116,7 +120,7 @@ def main(argv: list[str]) -> int:
     cache = EmbeddingCache(CACHE_PATH)
 
     # Indexing phase (after the first run, every chunk comes from the cache)
-    documents = load_documents(DOCUMENTS_PATH)
+    documents = load_documents(DOCUMENTS_PATH, PHASE0_DOCUMENTS)
     chunks = chunk_documents(documents, size=CHUNK_SIZE, overlap=CHUNK_OVERLAP)
     index = build_index(
         client, chunks, model=settings.embedding_model, dimensions=DIMENSIONS, cache=cache

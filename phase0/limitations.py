@@ -27,6 +27,7 @@ from phase0.rag import (
     CHUNK_SIZE,
     DIMENSIONS,
     DOCUMENTS_PATH,
+    PHASE0_DOCUMENTS,
     NOT_FOUND_MESSAGE,
     RAG_SYSTEM_INSTRUCTION,
     TOP_K,
@@ -164,7 +165,7 @@ def main() -> None:
     settings = load_gemini_settings(os.environ)
     client = create_client(settings)
     cache = EmbeddingCache(CACHE_PATH)
-    current = load_documents(DOCUMENTS_PATH)
+    current = load_documents(DOCUMENTS_PATH, PHASE0_DOCUMENTS)
     outdated = [d for d in current if d.doc_id != "hostel_rules"] + [OUTDATED_NOTICE]
 
     def prepare(scenario: Scenario):
