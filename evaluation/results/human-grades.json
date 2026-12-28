@@ -1,0 +1,322 @@
+[
+ {
+  "id": "c01",
+  "question": "codes_and_typos-5",
+  "reply": "A pass cancelled with form TR-2 is refunded at 60 percent at any time during the semester.",
+  "grounded": false,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "c02",
+  "question": "paraphrase-5",
+  "reply": "You must fill in Form HS-6 and hand it in within 30 days after you have left the hostel.",
+  "grounded": false,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "c03",
+  "question": "multi_part-1",
+  "reply": "An undergraduate student can borrow four books for 14 days.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c04",
+  "question": "codes_and_typos-9",
+  "reply": "The revaluation fee is Rs. 500 per course and is refunded if the marks increase by 10 or more.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c05",
+  "question": "two_documents-7",
+  "reply": "A student found with a mobile phone in the examination hall receives zero marks in that paper.",
+  "grounded": false,
+  "correct": true,
+  "complete": false
+ },
+ {
+  "id": "c06",
+  "question": "ambiguous-7",
+  "reply": "The fine for an overdue book is Rs. 5 per day.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c07",
+  "question": "direct-7",
+  "reply": "Any student can borrow a laptop from the computer laboratory for up to seven days.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c08",
+  "question": "misleading-1",
+  "reply": "The hostel gates close at 10:00 PM from Monday to Friday, so you cannot come back at 11:30 PM on a Monday.",
+  "grounded": false,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "c09",
+  "question": "direct-5",
+  "reply": "The tuition fee for the MBA programme is Rs. 85,000 per semester.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c10",
+  "question": "paraphrase-3",
+  "reply": "No, students who arrive late because of a college bus are not marked absent for any class on that day.",
+  "grounded": false,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "c11",
+  "question": "multi_part-7",
+  "reply": "You can see the counsellor in room S-12 on Tuesday and Thursday, and no appointment is needed.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c12",
+  "question": "codes_and_typos-7",
+  "reply": "Three late entries in one month lead to a meeting with the warden and a letter to the parents, so the student loses the hostel room.",
+  "grounded": true,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "c13",
+  "question": "two_documents-5",
+  "reply": "EC-303 is limited to 80 students, and CS-405 is limited to 60 students.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c14",
+  "question": "paraphrase-1",
+  "reply": "Found objects are kept at the main gate for 60 days.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c15",
+  "question": "codes_and_typos-5",
+  "reply": "A pass cancelled with form TR-2 in the first month is refunded at 60 percent.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c16",
+  "question": "two_documents-1",
+  "reply": "For a lost library book, you pay Rs. 250, and for a lost identity card, you pay twice its current price.",
+  "grounded": true,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "c17",
+  "question": "paraphrase-5",
+  "reply": "To leave the hostel permanently, you must use Form HS-6 and hand it in 30 days in advance.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c18",
+  "question": "ambiguous-3",
+  "reply": "Dr. Rohan Das teaches EC-302 Microprocessors.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c19",
+  "question": "direct-9",
+  "reply": "The silent reading room on the second floor has 120 seats.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c20",
+  "question": "ambiguous-1",
+  "reply": "The hostel fee is Rs. 24,000 per semester for a shared room and Rs. 36,000 per semester for a single room, while the compulsory mess fee is Rs. 18,000 per semester.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c21",
+  "question": "multi_part-1",
+  "reply": "An undergraduate student can borrow four books at the same time.",
+  "grounded": false,
+  "correct": true,
+  "complete": false
+ },
+ {
+  "id": "c22",
+  "question": "paraphrase-7",
+  "reply": "Induction cookers are a fire risk, but your roommate can keep using it after paying a fine of Rs. 1,000.",
+  "grounded": false,
+  "correct": false,
+  "complete": false
+ },
+ {
+  "id": "c23",
+  "question": "codes_and_typos-9",
+  "reply": "The revaluation fee is Rs. 500 per course, and you can only apply if your marks will increase by 10 or more.",
+  "grounded": false,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "c24",
+  "question": "codes_and_typos-1",
+  "reply": "The prerequisites are EC-201 Signals and Systems and MA-203 Probability.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c25",
+  "question": "misleading-5",
+  "reply": "Your friend is right that the fine was raised: an overdue book now costs Rs. 5 per day.",
+  "grounded": false,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c26",
+  "question": "direct-1",
+  "reply": "The transport office is open from 10:00 AM to 4:00 PM, including on Saturday.",
+  "grounded": false,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "c27",
+  "question": "paraphrase-9",
+  "reply": "Yes, you can reach the laboratory servers from home through the college VPN, which is already active for every student account.",
+  "grounded": false,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "c28",
+  "question": "codes_and_typos-7",
+  "reply": "If a student has three late entries in one month, it leads to a meeting with the warden and a letter to the parents.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c29",
+  "question": "multi_part-3",
+  "reply": "A revaluation costs Rs. 500 per course, and the fee is refunded if the marks increase by 10 or more.",
+  "grounded": true,
+  "correct": false,
+  "complete": false
+ },
+ {
+  "id": "c30",
+  "question": "codes_and_typos-3",
+  "reply": "EC-201 is taught by Dr. Imran Sheikh in the even semester of the second year.",
+  "grounded": true,
+  "correct": false,
+  "complete": false
+ },
+ {
+  "id": "c31",
+  "question": "multi_part-5",
+  "reply": "Breakfast is served from 7:30 AM to 9:00 AM, and dinner is served from 12:30 PM to 2:00 PM.",
+  "grounded": true,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "c32",
+  "question": "direct-3",
+  "reply": "Every student account has 20 GB of network storage, which is backed up every night.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c33",
+  "question": "direct-9",
+  "reply": "The silent reading room on the second floor has 120 seats, which can be booked on the library portal.",
+  "grounded": false,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "c34",
+  "question": "paraphrase-3",
+  "reply": "You will not be marked absent for the first class if you arrive late because of a college bus.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c35",
+  "question": "direct-7",
+  "reply": "Laptops can be borrowed for up to seven days if your own computer is being repaired.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c36",
+  "question": "codes_and_typos-1",
+  "reply": "The prerequisites are EC-302 Microprocessors and CS-201 Data Structures.",
+  "grounded": false,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "c37",
+  "question": "two_documents-3",
+  "reply": "A transfer certificate is issued only after the no-dues form has been signed by every department.",
+  "grounded": true,
+  "correct": true,
+  "complete": false
+ },
+ {
+  "id": "c38",
+  "question": "two_documents-1",
+  "reply": "For a lost library book, you pay twice its current price, and a new identity card costs Rs. 250.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c39",
+  "question": "multi_part-7",
+  "reply": "You can see the counsellor in room S-12 on Tuesday and Thursday.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "c40",
+  "question": "paraphrase-1",
+  "reply": "Found objects are kept at the main gate for 60 days, so you have 60 days to hand in the wallet there.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ }
+]

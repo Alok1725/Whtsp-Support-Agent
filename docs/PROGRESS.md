@@ -27,12 +27,13 @@ _Last updated: 2026-12-28_
 | 3.2 PostgreSQL full-text search | 2026-12-28 | `app/rag/keywords.py`, generated `tsvector` column with GIN index (migration 0010), `python -m evaluation.retrieval --search keyword`. Measured alone; the bot doesn't use it yet |
 | 3.3 Hybrid search and decision (**completes Phase 3**) | 2026-12-28 | `app/rag/fusion.py` (weighted RRF), `--search hybrid`. Not better on the held-back questions, so **the bot keeps vector search** |
 | 4.1 Answer evaluation | 2026-12-28 | 80 manually checked questions, rule-based grading, `python -m evaluation.answers`. The bot: 38 of 40 on the development half, in both runs |
+| 4.2 LLM judge, checked against a person | 2026-12-28 | `evaluation/judge.py` (Groq, `openai/gpt-oss-120b`), `evaluation/human.py`, 40 replies graded by a person, half of them broken on purpose. Judge on the test half: 10 of 10 bad replies caught, 1 false alarm |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 4, evaluation.** 4.1 is complete. Next: 4.2, checking meaning with an LLM judge that is itself checked against a person; then 4.3, the comparison of vector, keyword and hybrid search by final answers.
+**Phase 4, evaluation.** 4.1 and 4.2 are complete. Next: 4.3, the comparison of vector, keyword and hybrid search by final answers.
 
 The bot's replies, development half (40 questions, two runs, 2026-12-28; the same in both runs unless stated):
 
@@ -45,6 +46,17 @@ The bot's replies, development half (40 questions, two runs, 2026-12-28; the sam
 | Time per reply | median 1.6 s, 90% within 5.7 s, longest 32.5 s and 33.6 s |
 
 38 of 40 has a 95% interval of about 83-99%. The other 40 questions stay unused until 4.3.
+
+The LLM judge against a person, test half (20 replies, 10 marked bad by the person; the same in two runs):
+
+| | Bad replies caught | False alarms | Cohen's kappa |
+|---|---|---|---|
+| **Judge** | 10 of 10 | 1 of 10 | 0.90 |
+| Rules of 4.1 | 4 of 10 | 0 of 10 | 0.40 |
+
+Rule fixed in advance: at most 2 missed and 1 false alarm. Passed. On the tuning half: 9 of 9 caught, 2 false alarms; the prompt was not changed. All three false alarms are replies that were broken on purpose and that the person marked as fine; the grades were kept.
+
+The judge on the bot's 38 different answers: grounded 37, correct 37, complete 37, nothing wrong with 36. This is an estimate by a model, unlike the rule-based results above.
 
 The decision of 3.3:
 
@@ -84,7 +96,7 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 
 ## Pending
 
-- Phase 4: Evaluation framework (~~rule-based grading~~ → LLM judge → comparison of the searches)
+- Phase 4: Evaluation framework (~~rule-based grading~~ → ~~LLM judge~~ → comparison of the searches)
 - Phase 5: Security and guardrails
 - Phase 6: Optional enhancements (only if a measured need exists)
 - Phase 7: Docker, deployment, documentation
@@ -181,6 +193,12 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-28 | `python -m evaluation.answers`, development half, two runs with real Gemini | 38 of 40 correct in both, the same grade for every question; no errors, no second attempts |
 | 2026-12-28 | All replies read by hand | One reply graded correct draws a wrong conclusion from a right fact (see Known issues) |
 | 2026-12-28 | `python -m pytest -q` | 931 passed, 4 deselected |
+| 2026-12-28 | `python -m pytest -q` (4.2, before implementation) | 2 collection errors (expected TDD red step) |
+| 2026-12-28 | `python -m pytest tests/live/test_groq_live.py -m live` | 1 passed: the real judge rejects a wrong and accepts a right reply (made-up example) |
+| 2026-12-28 | 40 replies graded by a person before the judge ran | 19 marked bad, 21 fine |
+| 2026-12-28 | `python -m evaluation.judge`, 58 replies, the test half twice | Test half: 10 of 10 bad replies caught, 1 false alarm, kappa 0.90, the same verdicts in both runs |
+| 2026-12-28 | Twenty-three faults put into the judge, the grading and the report on purpose | 21 caught. Two mix-ups in the report were missed; tests strengthened, now caught |
+| 2026-12-28 | `python -m pytest -q` | 970 passed, 5 deselected |
 
 ## Known issues
 
@@ -190,7 +208,8 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - A broad question gets an incomplete answer (K = 3). Since 2.2 the reply says that it may be incomplete, but not what is missing, and only if the model notices.
 - The model doesn't always respect "at most three sentences". Only the limit of 800 output tokens is enforced. Since 2.2 a cut-off answer is invalid JSON and is rejected.
 - ~~Citations are not checked and sometimes missing.~~ **Resolved in 2.2:** without a verified quote, no answer is sent.
-- The answer check compares words and numbers, not meaning: a wrong conclusion from a real quote passes. Seen in 4.1: "the gates close at 10 PM, so you cannot come back at 11:30 PM", although late entry with a signature is possible. Calculated numbers are refused.
+- The answer check compares words and numbers, not meaning: a wrong conclusion from a real quote passes. Seen in 4.1: "the gates close at 10 PM, so you cannot come back at 11:30 PM", although late entry with a signature is possible. The judge of 4.2 finds it, but only in the evaluation. Calculated numbers are refused.
+- The LLM judge was checked with only 20 test replies and one person: 10 of 10 has a 95% interval of about 72-100%. Which of the three criteria is violated is less reliable than whether something is wrong (kappa 0.57 to 0.83).
 - Staff are not notified of new cases; they must open the list.
 - "I don't want to talk to a human" is taken for a request and opens a case, and "Can a staff member call me back?" is not recognised as one (4.1).
 - With several parts in a question, the model sometimes uses only part of the evidence it has. It then says that the answer may be incomplete (4.1).

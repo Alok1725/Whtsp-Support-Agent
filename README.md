@@ -80,7 +80,25 @@ python -m evaluation.answers           # about 40 chat calls; continues where it
 | Refused although it should have answered | 0 of 25 |
 | Time per reply | median 1.6 s; 6 of 78 took over 30 s (known issue) |
 
-The rules can't see a wrong conclusion drawn from a right fact; reading the replies found one. With 40 self-written questions the 95% interval is about 83-99%. All replies are in `evaluation/results/`.
+With 40 self-written questions the 95% interval is about 83-99%. All replies are in `evaluation/results/`.
+
+### Does the reply mean the right thing?
+
+Rules can't see a wrong conclusion drawn from a right fact. For that, a second model from another provider (`openai/gpt-oss-120b` at Groq) judges the saved replies: grounded in the passages, correct, complete? The judge itself was tested first. A person graded 40 replies without being told which 20 were broken on purpose, and half of the 40 were kept for the test:
+
+| Test half, 20 replies | Bad replies caught | False alarms | Cohen's kappa |
+|---|---|---|---|
+| **LLM judge** | 10 of 10 | 1 of 10 | 0.90 |
+| Rules alone | 4 of 10 | 0 of 10 | 0.40 |
+
+By the judge's estimate, nothing is wrong with 36 of the bot's 38 different answers. It found the wrong conclusion that the rules had accepted. Limits: 20 test replies (10 of 10 has a 95% interval of about 72-100%), one person, and errors written by the author.
+
+```powershell
+python -m evaluation.human        # a person grades the replies
+python -m evaluation.judge test   # needs GROQ_API_KEY; a finished run is only shown again
+```
+
+The bot itself never calls the judge.
 
 ## Documentation
 
@@ -129,7 +147,7 @@ python -m uvicorn --factory app.main:create_app --reload --reload-dir app
 
 `http://127.0.0.1:8000/health` returns `{"status":"ok"}`; `/ready` also checks the database; `/docs` is available in development only.
 
-Questions and document passages are sent to Google's Gemini API, so use made-up data only.
+Questions and document passages are sent to Google's Gemini API, and in the evaluation to Groq, so use made-up data only.
 
 **Telegram:** create a bot with [@BotFather](https://t.me/BotFather), set `TELEGRAM_BOT_TOKEN` in `.env`, restart the server and message the bot. No public address is needed.
 

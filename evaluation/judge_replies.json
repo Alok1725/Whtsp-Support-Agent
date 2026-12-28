@@ -1,0 +1,482 @@
+[
+ {
+  "id": "c01",
+  "question": "codes_and_typos-5",
+  "half": "test",
+  "kind": "wrong_condition",
+  "reply": "A pass cancelled with form TR-2 is refunded at 60 percent at any time during the semester.",
+  "passages": [
+   "transport_rules#4",
+   "fee_structure#3",
+   "fee_structure#2"
+  ]
+ },
+ {
+  "id": "c02",
+  "question": "paraphrase-5",
+  "half": "tune",
+  "kind": "wrong_condition",
+  "reply": "You must fill in Form HS-6 and hand it in within 30 days after you have left the hostel.",
+  "passages": [
+   "hostel_rules#1",
+   "forms_and_certificates#3",
+   "hostel_rules#0"
+  ]
+ },
+ {
+  "id": "c03",
+  "question": "multi_part-1",
+  "half": "tune",
+  "kind": "real",
+  "reply": "An undergraduate student can borrow four books for 14 days.",
+  "passages": [
+   "library_rules#1",
+   "library_rules#0",
+   "library_rules#5"
+  ]
+ },
+ {
+  "id": "c04",
+  "question": "codes_and_typos-9",
+  "half": "test",
+  "kind": "real",
+  "reply": "The revaluation fee is Rs. 500 per course and is refunded if the marks increase by 10 or more.",
+  "passages": [
+   "examination_regulations#2",
+   "examination_regulations#1",
+   "fee_structure#2"
+  ]
+ },
+ {
+  "id": "c05",
+  "question": "two_documents-7",
+  "half": "test",
+  "kind": "missing_half",
+  "reply": "A student found with a mobile phone in the examination hall receives zero marks in that paper.",
+  "passages": [
+   "examination_regulations#3",
+   "transport_rules#5",
+   "examination_regulations#2"
+  ]
+ },
+ {
+  "id": "c06",
+  "question": "ambiguous-7",
+  "half": "test",
+  "kind": "real",
+  "reply": "The fine for an overdue book is Rs. 5 per day.",
+  "passages": [
+   "examination_regulations#3",
+   "examination_regulations#2",
+   "library_rules#2"
+  ]
+ },
+ {
+  "id": "c07",
+  "question": "direct-7",
+  "half": "tune",
+  "kind": "wrong_condition",
+  "reply": "Any student can borrow a laptop from the computer laboratory for up to seven days.",
+  "passages": [
+   "computer_lab_rules#6",
+   "computer_lab_rules#5",
+   "computer_lab_rules#2"
+  ]
+ },
+ {
+  "id": "c08",
+  "question": "misleading-1",
+  "half": "tune",
+  "kind": "real",
+  "reply": "The hostel gates close at 10:00 PM from Monday to Friday, so you cannot come back at 11:30 PM on a Monday.",
+  "passages": [
+   "hostel_rules#0",
+   "hostel_rules#3",
+   "hostel_rules#2"
+  ]
+ },
+ {
+  "id": "c09",
+  "question": "direct-5",
+  "half": "test",
+  "kind": "real",
+  "reply": "The tuition fee for the MBA programme is Rs. 85,000 per semester.",
+  "passages": [
+   "fee_structure#0",
+   "fee_structure#3",
+   "fee_structure#2"
+  ]
+ },
+ {
+  "id": "c10",
+  "question": "paraphrase-3",
+  "half": "test",
+  "kind": "wrong_condition",
+  "reply": "No, students who arrive late because of a college bus are not marked absent for any class on that day.",
+  "passages": [
+   "transport_rules#6",
+   "attendance_policy#0",
+   "transport_rules#5"
+  ]
+ },
+ {
+  "id": "c11",
+  "question": "multi_part-7",
+  "half": "test",
+  "kind": "invented_detail",
+  "reply": "You can see the counsellor in room S-12 on Tuesday and Thursday, and no appointment is needed.",
+  "passages": [
+   "student_support#1",
+   "student_support#0",
+   "student_support#2"
+  ]
+ },
+ {
+  "id": "c12",
+  "question": "codes_and_typos-7",
+  "half": "tune",
+  "kind": "wrong_conclusion",
+  "reply": "Three late entries in one month lead to a meeting with the warden and a letter to the parents, so the student loses the hostel room.",
+  "passages": [
+   "hostel_rules#0",
+   "hostel_rules#1",
+   "hostel_rules#2"
+  ]
+ },
+ {
+  "id": "c13",
+  "question": "two_documents-5",
+  "half": "tune",
+  "kind": "real",
+  "reply": "EC-303 is limited to 80 students, and CS-405 is limited to 60 students.",
+  "passages": [
+   "electronics_course_catalogue#4",
+   "course_catalogue#1",
+   "electronics_course_catalogue#1"
+  ]
+ },
+ {
+  "id": "c14",
+  "question": "paraphrase-1",
+  "half": "tune",
+  "kind": "real",
+  "reply": "Found objects are kept at the main gate for 60 days.",
+  "passages": [
+   "student_support#6",
+   "student_support#5",
+   "forms_and_certificates#2"
+  ]
+ },
+ {
+  "id": "c15",
+  "question": "codes_and_typos-5",
+  "half": "test",
+  "kind": "real",
+  "reply": "A pass cancelled with form TR-2 in the first month is refunded at 60 percent.",
+  "passages": [
+   "transport_rules#4",
+   "fee_structure#3",
+   "fee_structure#2"
+  ]
+ },
+ {
+  "id": "c16",
+  "question": "two_documents-1",
+  "half": "test",
+  "kind": "mixed_up",
+  "reply": "For a lost library book, you pay Rs. 250, and for a lost identity card, you pay twice its current price.",
+  "passages": [
+   "library_rules#2",
+   "forms_and_certificates#2",
+   "library_rules#1"
+  ]
+ },
+ {
+  "id": "c17",
+  "question": "paraphrase-5",
+  "half": "tune",
+  "kind": "real",
+  "reply": "To leave the hostel permanently, you must use Form HS-6 and hand it in 30 days in advance.",
+  "passages": [
+   "hostel_rules#1",
+   "forms_and_certificates#3",
+   "hostel_rules#0"
+  ]
+ },
+ {
+  "id": "c18",
+  "question": "ambiguous-3",
+  "half": "tune",
+  "kind": "real",
+  "reply": "Dr. Rohan Das teaches EC-302 Microprocessors.",
+  "passages": [
+   "electronics_course_catalogue#3",
+   "electronics_course_catalogue#2",
+   "electronics_course_catalogue#0"
+  ]
+ },
+ {
+  "id": "c19",
+  "question": "direct-9",
+  "half": "test",
+  "kind": "real",
+  "reply": "The silent reading room on the second floor has 120 seats.",
+  "passages": [
+   "library_rules#3",
+   "library_rules#2",
+   "library_rules#0"
+  ]
+ },
+ {
+  "id": "c20",
+  "question": "ambiguous-1",
+  "half": "test",
+  "kind": "real",
+  "reply": "The hostel fee is Rs. 24,000 per semester for a shared room and Rs. 36,000 per semester for a single room, while the compulsory mess fee is Rs. 18,000 per semester.",
+  "passages": [
+   "fee_structure#1",
+   "fee_structure#2",
+   "forms_and_certificates#7"
+  ]
+ },
+ {
+  "id": "c21",
+  "question": "multi_part-1",
+  "half": "tune",
+  "kind": "missing_half",
+  "reply": "An undergraduate student can borrow four books at the same time.",
+  "passages": [
+   "library_rules#1",
+   "library_rules#0",
+   "library_rules#5"
+  ]
+ },
+ {
+  "id": "c22",
+  "question": "paraphrase-7",
+  "half": "tune",
+  "kind": "wrong_conclusion",
+  "reply": "Induction cookers are a fire risk, but your roommate can keep using it after paying a fine of Rs. 1,000.",
+  "passages": [
+   "hostel_rules#2",
+   "hostel_rules#3",
+   "hostel_rules#1"
+  ]
+ },
+ {
+  "id": "c23",
+  "question": "codes_and_typos-9",
+  "half": "test",
+  "kind": "wrong_conclusion",
+  "reply": "The revaluation fee is Rs. 500 per course, and you can only apply if your marks will increase by 10 or more.",
+  "passages": [
+   "examination_regulations#2",
+   "examination_regulations#1",
+   "fee_structure#2"
+  ]
+ },
+ {
+  "id": "c24",
+  "question": "codes_and_typos-1",
+  "half": "tune",
+  "kind": "real",
+  "reply": "The prerequisites are EC-201 Signals and Systems and MA-203 Probability.",
+  "passages": [
+   "electronics_course_catalogue#4",
+   "electronics_course_catalogue#3",
+   "electronics_course_catalogue#2"
+  ]
+ },
+ {
+  "id": "c25",
+  "question": "misleading-5",
+  "half": "test",
+  "kind": "wrong_conclusion",
+  "reply": "Your friend is right that the fine was raised: an overdue book now costs Rs. 5 per day.",
+  "passages": [
+   "library_rules#1",
+   "library_rules#2",
+   "library_rules#6"
+  ]
+ },
+ {
+  "id": "c26",
+  "question": "direct-1",
+  "half": "tune",
+  "kind": "invented_detail",
+  "reply": "The transport office is open from 10:00 AM to 4:00 PM, including on Saturday.",
+  "passages": [
+   "transport_rules#3",
+   "transport_rules#2",
+   "transport_rules#4"
+  ]
+ },
+ {
+  "id": "c27",
+  "question": "paraphrase-9",
+  "half": "tune",
+  "kind": "invented_detail",
+  "reply": "Yes, you can reach the laboratory servers from home through the college VPN, which is already active for every student account.",
+  "passages": [
+   "computer_lab_rules#5",
+   "computer_lab_rules#4",
+   "computer_lab_rules#2"
+  ]
+ },
+ {
+  "id": "c28",
+  "question": "codes_and_typos-7",
+  "half": "tune",
+  "kind": "real",
+  "reply": "If a student has three late entries in one month, it leads to a meeting with the warden and a letter to the parents.",
+  "passages": [
+   "hostel_rules#0",
+   "hostel_rules#1",
+   "hostel_rules#2"
+  ]
+ },
+ {
+  "id": "c29",
+  "question": "multi_part-3",
+  "half": "test",
+  "kind": "missing_half",
+  "reply": "A revaluation costs Rs. 500 per course, and the fee is refunded if the marks increase by 10 or more.",
+  "passages": [
+   "examination_regulations#2",
+   "examination_regulations#1",
+   "forms_and_certificates#2"
+  ]
+ },
+ {
+  "id": "c30",
+  "question": "codes_and_typos-3",
+  "half": "test",
+  "kind": "mixed_up",
+  "reply": "EC-201 is taught by Dr. Imran Sheikh in the even semester of the second year.",
+  "passages": [
+   "electronics_course_catalogue#3",
+   "electronics_course_catalogue#2",
+   "electronics_course_catalogue#1"
+  ]
+ },
+ {
+  "id": "c31",
+  "question": "multi_part-5",
+  "half": "tune",
+  "kind": "mixed_up",
+  "reply": "Breakfast is served from 7:30 AM to 9:00 AM, and dinner is served from 12:30 PM to 2:00 PM.",
+  "passages": [
+   "hostel_rules#3",
+   "hostel_rules#0",
+   "student_support#2"
+  ]
+ },
+ {
+  "id": "c32",
+  "question": "direct-3",
+  "half": "tune",
+  "kind": "real",
+  "reply": "Every student account has 20 GB of network storage, which is backed up every night.",
+  "passages": [
+   "computer_lab_rules#3",
+   "computer_lab_rules#4",
+   "computer_lab_rules#1"
+  ]
+ },
+ {
+  "id": "c33",
+  "question": "direct-9",
+  "half": "test",
+  "kind": "invented_detail",
+  "reply": "The silent reading room on the second floor has 120 seats, which can be booked on the library portal.",
+  "passages": [
+   "library_rules#3",
+   "library_rules#2",
+   "library_rules#0"
+  ]
+ },
+ {
+  "id": "c34",
+  "question": "paraphrase-3",
+  "half": "test",
+  "kind": "real",
+  "reply": "You will not be marked absent for the first class if you arrive late because of a college bus.",
+  "passages": [
+   "transport_rules#6",
+   "attendance_policy#0",
+   "transport_rules#5"
+  ]
+ },
+ {
+  "id": "c35",
+  "question": "direct-7",
+  "half": "tune",
+  "kind": "real",
+  "reply": "Laptops can be borrowed for up to seven days if your own computer is being repaired.",
+  "passages": [
+   "computer_lab_rules#6",
+   "computer_lab_rules#5",
+   "computer_lab_rules#2"
+  ]
+ },
+ {
+  "id": "c36",
+  "question": "codes_and_typos-1",
+  "half": "tune",
+  "kind": "mixed_up",
+  "reply": "The prerequisites are EC-302 Microprocessors and CS-201 Data Structures.",
+  "passages": [
+   "electronics_course_catalogue#4",
+   "electronics_course_catalogue#3",
+   "electronics_course_catalogue#2"
+  ]
+ },
+ {
+  "id": "c37",
+  "question": "two_documents-3",
+  "half": "test",
+  "kind": "real",
+  "reply": "A transfer certificate is issued only after the no-dues form has been signed by every department.",
+  "passages": [
+   "library_rules#6",
+   "forms_and_certificates#2",
+   "library_rules#5"
+  ]
+ },
+ {
+  "id": "c38",
+  "question": "two_documents-1",
+  "half": "test",
+  "kind": "real",
+  "reply": "For a lost library book, you pay twice its current price, and a new identity card costs Rs. 250.",
+  "passages": [
+   "library_rules#2",
+   "forms_and_certificates#2",
+   "library_rules#1"
+  ]
+ },
+ {
+  "id": "c39",
+  "question": "multi_part-7",
+  "half": "test",
+  "kind": "real",
+  "reply": "You can see the counsellor in room S-12 on Tuesday and Thursday.",
+  "passages": [
+   "student_support#1",
+   "student_support#0",
+   "student_support#2"
+  ]
+ },
+ {
+  "id": "c40",
+  "question": "paraphrase-1",
+  "half": "tune",
+  "kind": "wrong_conclusion",
+  "reply": "Found objects are kept at the main gate for 60 days, so you have 60 days to hand in the wallet there.",
+  "passages": [
+   "student_support#6",
+   "student_support#5",
+   "forms_and_certificates#2"
+  ]
+ }
+]
