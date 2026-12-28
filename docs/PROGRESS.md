@@ -24,14 +24,15 @@ _Last updated: 2026-12-28_
 | 2.3 Human escalation | 2026-12-27 | `escalations` table (migration 0008), `app/services/escalations.py`, node `escalate`, staff endpoints under `/admin` with a key. A person is offered at most once a day |
 | 2.4 Conversation memory (**completes Phase 2**) | 2026-12-28 | `app/services/history.py`, two merged searches for follow-ups, `app/services/retention.py` deletes messages after 30 days, migration 0009 |
 | 3.1 Retrieval evaluation | 2026-12-28 | 7 more fictional documents (12 documents, 69 chunks), 44 labelled questions, `python -m evaluation.retrieval`. Baseline of the vector search below |
+| 3.2 PostgreSQL full-text search | 2026-12-28 | `app/rag/keywords.py`, generated `tsvector` column with GIN index (migration 0010), `python -m evaluation.retrieval --search keyword`. Measured alone; the bot doesn't use it yet |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 3, hybrid search.** 3.1 (baseline) is complete. Next: 3.2, PostgreSQL full-text search, measured alone on the same questions; then 3.3, both fused with RRF.
+**Phase 3, hybrid search.** 3.1 (baseline) and 3.2 (full-text search, measured alone) are complete. Next: 3.3, both fused with RRF and compared on the unused half. The bot still uses vector search only.
 
-Vector search on the development half (19 answerable questions, 2026-12-28):
+Development half (19 answerable questions, 2026-12-28). Vector search:
 
 | Type | Hit@1 | Hit@3 | Hit@5 | Recall@3 | MRR@10 |
 |---|---|---|---|---|---|
@@ -42,11 +43,24 @@ Vector search on the development half (19 answerable questions, 2026-12-28):
 | two documents | 2/3 | 2/3 | 3/3 | 0.50 | 0.73 |
 | **all** | **14/19** | **17/19** | **19/19** | **0.87** | **0.83** |
 
+Full-text search, any word of the question:
+
+| Type | Hit@1 | Hit@3 | Hit@5 | Recall@3 | MRR@10 |
+|---|---|---|---|---|---|
+| direct | 4/4 | 4/4 | 4/4 | 1.00 | 1.00 |
+| paraphrase | 0/4 | 1/4 | 1/4 | 0.25 | 0.12 |
+| exact term | 3/4 | 3/4 | 3/4 | 0.75 | 0.78 |
+| look-alike | 3/4 | 4/4 | 4/4 | 1.00 | 0.88 |
+| two documents | 2/3 | 3/3 | 3/3 | 0.50 | 0.83 |
+| **all** | **12/19** | **15/19** | **15/19** | **0.71** | **0.72** |
+
+Worse alone, but the misses differ: each question is in the first three of at least one search.
+
 The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 questions stay unused until 3.3.
 
 ## Pending
 
-- Phase 3: Hybrid search (~~vector baseline~~ → full-text → RRF)
+- Phase 3: Hybrid search (~~vector baseline~~ → ~~full-text~~ → RRF)
 - Phase 4: Evaluation framework
 - Phase 5: Security and guardrails
 - Phase 6: Optional enhancements (only if a measured need exists)
@@ -129,6 +143,10 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-28 | Exact search with random vectors in PostgreSQL | Median 2.7 ms for 1,000, 29.5 ms for 10,000, 80.3 ms for 30,000 |
 | 2026-12-28 | Workflow with real Gemini, 3 questions | Library hours answered correctly; swimming pool correctly "not found"; EC-302's prerequisite **wrongly** "not found" (evidence in place 4) |
 | 2026-12-28 | `python -m phase0.chunking_experiment` | Still 8 of 8 with 80/20: Phase 0 is pinned to its five documents |
+| 2026-12-28 | `python -m pytest -q` (3.2, before implementation) | 3 collection errors (expected TDD red step) |
+| 2026-12-28 | Three query variants, development half | All words 5 of 19 in the top 3, any word 15, all words first then any 15. Any word kept |
+| 2026-12-28 | Thirteen faults put into the keyword search, migration and report on purpose | 12 caught. Joining only the first code of a chunk was missed; test added, now caught |
+| 2026-12-28 | `python -m pytest -q` | 706 passed, 4 deselected |
 
 ## Known issues
 
@@ -154,7 +172,9 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - A question with context embeds two texts, so 500 questions use the whole daily embedding quota.
 - Gemini free-tier quota is tight. Mitigations are recorded in ADR-002 and the decision table below.
 - Free-tier limits (AI Studio, 2026-12-21): Flash-Lite 15 RPM / 250K TPM / **500 RPD**; Embedding 2: 100 RPM / 30K TPM / 1K RPD. Phase 4 must budget chat calls.
-- Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. Baseline in 3.1: look-alikes 3 of 4 in the top 3. The one miss (EC-302) also has a chunk that lost its heading, which another search may not repair.
+- Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. Baseline in 3.1: look-alikes 3 of 4 in the top 3. In 3.2 full-text search found all 4, including the miss (EC-302). (3.1 blamed that miss on a lost chunk heading; in fact a chunk with heading and prerequisite existed, ranked 5th.)
+- Full-text ranking (`ts_rank`) ignores how rare a word is: "Who may use L-204?" is dominated by "may" and "use", and the right chunk is 9th.
+- Full-text search knows no typing errors or synonyms, and only English.
 - ~~Does a multi-text embedding call count as 1 request or N?~~ **Resolved 2026-12-25: per text** (the dashboard showed 10 after 8 + 2 texts). 1,000 RPD = 1,000 texts a day.
 - Fixed-size chunks can lose their heading: `course_catalogue#1` states a prerequisite without naming the course, and the model cited it. Studied in 0.4. 1.4 kept the same chunks so that its results could be compared; to be reconsidered with measurements in Phase 3 and 4.
 - Questions whose evidence is spread over documents are abstained on or answered incompletely (evidence ranked 5th and 12th with K = 3). To be re-measured with hybrid search in Phase 3.
@@ -190,3 +210,4 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | Escalation is a saved case, answered through endpoints with a key | See ADR-013 in DECISIONS.md |
 | Short-term memory with two merged searches; messages deleted after 30 days | See ADR-014 in DECISIONS.md |
 | Search measured on labelled questions, half of them held back; no score limit, no vector index | See ADR-015 in DECISIONS.md |
+| Full-text search in PostgreSQL: any word matches, codes stored as one word | See ADR-016 in DECISIONS.md |

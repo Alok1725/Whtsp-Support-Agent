@@ -1,7 +1,8 @@
 """Score the bot's real search on the labelled questions.
 
-    python -m evaluation.retrieval            # the development half
-    python -m evaluation.retrieval --final    # the test half: only for the final comparison
+    python -m evaluation.retrieval                          # vector search, development half
+    python -m evaluation.retrieval --search keyword         # full-text search
+    python -m evaluation.retrieval --final                  # test half: only for the final comparison
 
 Needs the database and ingested documents. Costs one embedding per question the
 first time; later runs are free. Makes no chat calls.
@@ -26,6 +27,7 @@ from app.llm.base import LanguageModel, LLMError
 from app.main import create_llm
 from app.rag.documents import SourceDocument, load_documents
 from app.rag.ingestion import content_hash
+from app.rag.keywords import keyword_search
 from app.rag.retrieval import Passage, search
 from evaluation.metrics import Result, evidence_ranks, mean
 from evaluation.questions import Question, load_questions
@@ -45,7 +47,7 @@ class NotIngested(Exception):
 class Outcome:
     question: Question
     ranks: list[int | None]
-    best_score: float
+    best_score: float | None  # None: the search returned nothing.
 
 
 class QueryCache:
@@ -80,6 +82,16 @@ def vector_search(
     return run
 
 
+def keyword_searcher(sessions: async_sessionmaker[AsyncSession]) -> Search:
+    """PostgreSQL full-text search. The bot doesn't use it yet."""
+
+    async def run(question: str) -> list[Passage]:
+        async with sessions() as session:
+            return await keyword_search(session, question, limit=DEPTH)
+
+    return run
+
+
 async def check_documents(
     sessions: async_sessionmaker[AsyncSession], llm: LanguageModel, documents: list[SourceDocument]
 ) -> None:
@@ -107,15 +119,15 @@ async def evaluate(
     for question in questions:
         passages = await find(question.question)
         ranks = evidence_ranks([(p.source_key, p.text) for p in passages], question.evidence)
-        outcomes.append(Outcome(question, ranks, passages[0].score))
+        outcomes.append(Outcome(question, ranks, passages[0].score if passages else None))
     return outcomes
 
 
 def answerable_below_limit(outcomes: Sequence[Outcome]) -> tuple[float, int]:
     """The lowest score limit that refuses every question without an answer, and
     how many answerable questions it would refuse too."""
-    limit = max(o.best_score for o in outcomes if not o.question.evidence)
-    return limit, sum(o.best_score <= limit for o in outcomes if o.question.evidence)
+    limit = max(o.best_score or 0.0 for o in outcomes if not o.question.evidence)
+    return limit, sum((o.best_score or 0.0) <= limit for o in outcomes if o.question.evidence)
 
 
 def report(outcomes: Sequence[Outcome]) -> str:
@@ -132,10 +144,16 @@ def report(outcomes: Sequence[Outcome]) -> str:
     for outcome in answerable:
         if Result(outcome.ranks).recall(3) < 1:
             lines.append(f"  {outcome.question.id:<17}{outcome.ranks} {outcome.question.question}")
-    lines.append("\nBest similarity score per question, lowest first:")
-    for outcome in sorted(outcomes, key=lambda o: o.best_score):
+    empty = [o for o in outcomes if o.best_score is None]
+    without = sum(not o.question.evidence for o in empty)
+    lines.append(
+        f"\nNo result at all: {len(empty) - without} of {len(answerable)} answerable, "
+        f"{without} of {len(outcomes) - len(answerable)} without an answer"
+    )
+    lines.append("\nBest score per question, lowest first:")
+    for outcome in sorted(outcomes, key=lambda o: o.best_score or 0.0):
         mark = "" if outcome.question.evidence else "NO ANSWER "
-        lines.append(f"  {outcome.best_score:.3f} {mark}{outcome.question.question}")
+        lines.append(f"  {outcome.best_score or 0.0:.3f} {mark}{outcome.question.question}")
     if len(answerable) < len(outcomes):
         limit, refused = answerable_below_limit(outcomes)
         lines.append(
@@ -145,7 +163,7 @@ def report(outcomes: Sequence[Outcome]) -> str:
     return "\n".join(lines)
 
 
-async def run(split: str) -> int:
+async def run(split: str, name: str) -> int:
     settings = Settings()
     llm = create_llm(settings)
     if llm is None or settings.database_url is None:
@@ -156,18 +174,24 @@ async def run(split: str) -> int:
     questions = [question for question in load_questions() if question.split == split]
     try:
         await check_documents(sessions, llm, load_documents(DOCUMENTS))
-        outcomes = await evaluate(sessions, vector_search(sessions, llm, QueryCache(CACHE)), questions)
+        searches: dict[str, Search] = {
+            "vector": vector_search(sessions, llm, QueryCache(CACHE)),
+            "keyword": keyword_searcher(sessions),
+        }
+        outcomes = await evaluate(sessions, searches[name], questions)
     except (LLMError, NotIngested) as error:
         print(error, file=sys.stderr)
         return 1
     finally:
         await llm.close()
         await engine.dispose()
-    print(f"Vector search, {split} questions\n\n{report(outcomes)}")
+    print(f"Search: {name}, {split} questions\n\n{report(outcomes)}")
     return 0
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Score the search on the labelled questions.")
     parser.add_argument("--final", action="store_true", help="use the held-out test half")
-    sys.exit(asyncio.run(run("test" if parser.parse_args().final else "dev")))
+    parser.add_argument("--search", default="vector", choices=["vector", "keyword"])
+    arguments = parser.parse_args()
+    sys.exit(asyncio.run(run("test" if arguments.final else "dev", arguments.search)))

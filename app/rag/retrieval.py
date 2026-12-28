@@ -35,7 +35,7 @@ class Passage:
     title: str
     chunk_index: int
     text: str
-    score: float  # Cosine similarity: higher is closer. Not a probability.
+    score: float  # Higher is better; cosine similarity in vector search. Not a probability.
 
 
 async def search(

@@ -11,6 +11,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     Identity,
@@ -22,11 +23,13 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # A vector column has a fixed size, and it must match the embedding model's output.
 EMBEDDING_DIMENSIONS = 768
+# Which word endings and filler words full-text search ignores.
+TEXT_SEARCH_CONFIG = "english"
 
 
 class Base(DeclarativeBase):
@@ -57,7 +60,10 @@ class Document(Base):
 class Chunk(Base):
     __tablename__ = "chunks"
     # Its index also serves lookups by document_id, the leading column.
-    __table_args__ = (UniqueConstraint("document_id", "chunk_index"),)
+    __table_args__ = (
+        UniqueConstraint("document_id", "chunk_index"),
+        Index("ix_chunks_search_words", "search_words", postgresql_using="gin"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     document_id: Mapped[int] = mapped_column(
@@ -68,6 +74,17 @@ class Chunk(Base):
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
     # Vectors from different models cannot be compared, so record which made it.
     embedding_model: Mapped[str] = mapped_column(Text)
+    # Filled by PostgreSQL. Codes are joined first (EC-302 -> EC302), because it would
+    # split them into two words. Questions get the same treatment in rag/keywords.py.
+    search_words: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed(
+            f"to_tsvector('{TEXT_SEARCH_CONFIG}'::regconfig, regexp_replace(content, "
+            r"'\m([A-Za-z]{1,3})-([0-9]{1,3})\M', '\1\2', 'g'))",
+            persisted=True,
+        ),
+        deferred=True,  # Only for searching; never needed in Python.
+    )
 
 
 class InboundMessage(Base):
