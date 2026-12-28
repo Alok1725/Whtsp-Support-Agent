@@ -26,12 +26,25 @@ _Last updated: 2026-12-28_
 | 3.1 Retrieval evaluation | 2026-12-28 | 7 more fictional documents (12 documents, 69 chunks), 44 labelled questions, `python -m evaluation.retrieval`. Baseline of the vector search below |
 | 3.2 PostgreSQL full-text search | 2026-12-28 | `app/rag/keywords.py`, generated `tsvector` column with GIN index (migration 0010), `python -m evaluation.retrieval --search keyword`. Measured alone; the bot doesn't use it yet |
 | 3.3 Hybrid search and decision (**completes Phase 3**) | 2026-12-28 | `app/rag/fusion.py` (weighted RRF), `--search hybrid`. Not better on the held-back questions, so **the bot keeps vector search** |
+| 4.1 Answer evaluation | 2026-12-28 | 80 manually checked questions, rule-based grading, `python -m evaluation.answers`. The bot: 38 of 40 on the development half, in both runs |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 3 (search) is complete.** Next: Phase 4, evaluation of the answers.
+**Phase 4, evaluation.** 4.1 is complete. Next: 4.2, checking meaning with an LLM judge that is itself checked against a person; then 4.3, the comparison of vector, keyword and hybrid search by final answers.
+
+The bot's replies, development half (40 questions, two runs, 2026-12-28; the same in both runs unless stated):
+
+| Measure | Result |
+|---|---|
+| Correct | 38 of 40 |
+| False answers (should have refused) | 0 of 8 |
+| False refusals (should have answered) | 0 of 25 |
+| Required facts given | 36 of 37 |
+| Time per reply | median 1.6 s, 90% within 5.7 s, longest 32.5 s and 33.6 s |
+
+38 of 40 has a 95% interval of about 83-99%. The other 40 questions stay unused until 4.3.
 
 The decision of 3.3:
 
@@ -71,7 +84,7 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 
 ## Pending
 
-- Phase 4: Evaluation framework
+- Phase 4: Evaluation framework (~~rule-based grading~~ → LLM judge → comparison of the searches)
 - Phase 5: Security and guardrails
 - Phase 6: Optional enhancements (only if a measured need exists)
 - Phase 7: Docker, deployment, documentation
@@ -162,6 +175,12 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-28 | Held-back half, run once per search | Recall@3: vector 1.00, full-text 0.71, hybrid 0.97. The bot keeps vector search |
 | 2026-12-28 | Thirteen faults put into fusion and hybrid search on purpose | All 13 caught |
 | 2026-12-28 | `python -m pytest -q` | 719 passed, 4 deselected |
+| 2026-12-28 | `python -m pytest -q` (4.1, before implementation) | 3 collection errors (expected TDD red step) |
+| 2026-12-28 | 80 questions and expected answers read by a person before the first run | No changes needed |
+| 2026-12-28 | Eighteen faults put into grading, runner, labels and a document on purpose | 17 caught. An answer naming one of two needed documents was missed; test added, now caught |
+| 2026-12-28 | `python -m evaluation.answers`, development half, two runs with real Gemini | 38 of 40 correct in both, the same grade for every question; no errors, no second attempts |
+| 2026-12-28 | All replies read by hand | One reply graded correct draws a wrong conclusion from a right fact (see Known issues) |
+| 2026-12-28 | `python -m pytest -q` | 931 passed, 4 deselected |
 
 ## Known issues
 
@@ -171,12 +190,13 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - A broad question gets an incomplete answer (K = 3). Since 2.2 the reply says that it may be incomplete, but not what is missing, and only if the model notices.
 - The model doesn't always respect "at most three sentences". Only the limit of 800 output tokens is enforced. Since 2.2 a cut-off answer is invalid JSON and is rejected.
 - ~~Citations are not checked and sometimes missing.~~ **Resolved in 2.2:** without a verified quote, no answer is sent.
-- The answer check compares words and numbers, not meaning: a wrong conclusion from a real quote passes. Calculated numbers are refused.
+- The answer check compares words and numbers, not meaning: a wrong conclusion from a real quote passes. Seen in 4.1: "the gates close at 10 PM, so you cannot come back at 11:30 PM", although late entry with a signature is possible. Calculated numbers are refused.
 - Staff are not notified of new cases; they must open the list.
-- "I don't want to talk to a human" is taken for a request and opens a case.
+- "I don't want to talk to a human" is taken for a request and opens a case, and "Can a staff member call me back?" is not recognised as one (4.1).
+- With several parts in a question, the model sometimes uses only part of the evidence it has. It then says that the answer may be incomplete (4.1).
 - Staff share one key, and wrong attempts are not limited (Phase 5).
 - Users who misuse the escalation are not detected. Possible: a limit of cases per day, or muting by staff. To be decided.
-- Some answers are slow (2 of 13 took 4.9 and 6.5 s). Measured in 2.2: the time is spent in the Gemini chat call (4.5 and 5.7 s), not in the search (under 30 ms). In the 2.4 phone test two calls took 32 and 33 s. Memory is not the cause: another question with as much context took 0.6 s. A timeout (20 s) is not retried, so the SDK probably repeated the request after a temporary error, but attempts are not logged. Needed: log each attempt and limit the total time. On Telegram such a call also delays every other user.
+- **About 1 in 13 replies takes over 30 s** (4.1: 6 of 78, 32-34 s; the search took under 0.7 s, the rest is the Gemini call). To be repaired later. Earlier observations: some answers are slow (2 of 13 took 4.9 and 6.5 s). Measured in 2.2: the time is spent in the Gemini chat call (4.5 and 5.7 s), not in the search (under 30 ms). In the 2.4 phone test two calls took 32 and 33 s. Memory is not the cause: another question with as much context took 0.6 s. A timeout (20 s) is not retried, so the SDK probably repeated the request after a temporary error, but attempts are not logged. Needed: log each attempt and limit the total time. On Telegram such a call also delays every other user.
 - Intents are recognised by English rules. Everything else counts as a question.
 - Not yet seen with the real Meta: duplicate or out-of-order deliveries. Tests cover both.
 - Meta's temporary access token expires within hours. Longer use needs a system user token.
@@ -228,3 +248,4 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | Search measured on labelled questions, half of them held back; no score limit, no vector index | See ADR-015 in DECISIONS.md |
 | Full-text search in PostgreSQL: any word matches, codes stored as one word | See ADR-016 in DECISIONS.md |
 | Hybrid search built and measured, not used by the bot | See ADR-017 in DECISIONS.md |
+| Replies graded by rules: behaviour first, then required facts | See ADR-018 in DECISIONS.md |

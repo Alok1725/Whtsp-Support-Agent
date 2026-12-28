@@ -2,7 +2,7 @@
 
 A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with vector search in PostgreSQL (pgvector). Hybrid search (vector and full-text search, fused with Reciprocal Rank Fusion) is built and measured too, but was not better on held-back questions, so the bot doesn't use it. It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
 
-> **Status:** early development. Phases 0 (fundamentals), 1 (backend), 2 (workflow) and 3 (search evaluation) are complete. The bot answers questions from the documents with vector search in PostgreSQL, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says so, and a person can take over: the case is saved, and staff answer it through protected endpoints. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status:** early development. Phases 0 (fundamentals), 1 (backend), 2 (workflow) and 3 (search evaluation) are complete; phase 4 (evaluation of the replies) is in progress. The bot answers questions from the documents with vector search in PostgreSQL, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says so, and a person can take over: the case is saved, and staff answer it through protected endpoints. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. See [docs/PROGRESS.md](docs/PROGRESS.md).
 > This README grows as each feature is actually built and tested.
 
 ## How a message is answered
@@ -64,6 +64,23 @@ Hit@3 counts questions with at least one needed piece of evidence in the first t
 | Hybrid (weighted RRF) | 18/19 | 19/19 | 0.89 | 0.97 |
 
 The hybrid variant was chosen on the development half. The rule for using it was fixed before the held-back half was opened: a higher Recall@3 there. It was not met. Over all 38 questions both have a Recall@3 of 0.93 and win two questions each against the other. The set is small and self-written, and vector search was already perfect on the held-back half, so this doesn't show that hybrid search is useless for larger document collections.
+
+## Measuring the replies
+
+`evaluation/answer_questions.json` holds 80 questions of ten types, checked by a person before the first run: facts, everyday wording, codes and typing errors, two documents, vague, unanswerable, off-topic and misleading ones. The bot's real workflow answers them, and rules grade the behaviour and the required facts:
+
+```powershell
+python -m evaluation.answers           # about 40 chat calls; continues where it stopped
+```
+
+| Development half, 40 questions, same result in two runs | |
+|---|---|
+| Correct | **38 of 40** |
+| Answered although it should have refused | 0 of 8 |
+| Refused although it should have answered | 0 of 25 |
+| Time per reply | median 1.6 s; 6 of 78 took over 30 s (known issue) |
+
+The rules can't see a wrong conclusion drawn from a right fact; reading the replies found one. With 40 self-written questions the 95% interval is about 83-99%. All replies are in `evaluation/results/`.
 
 ## Documentation
 
