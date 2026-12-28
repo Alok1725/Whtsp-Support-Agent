@@ -1,8 +1,8 @@
 # AI-Powered WhatsApp Support Agent
 
-A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with hybrid search (pgvector + PostgreSQL full-text search, fused with Reciprocal Rank Fusion). It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
+A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with vector search in PostgreSQL (pgvector). Hybrid search (vector and full-text search, fused with Reciprocal Rank Fusion) is built and measured too, but was not better on held-back questions, so the bot doesn't use it. It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
 
-> **Status:** early development. Phases 0 (fundamentals), 1 (backend) and 2 (workflow) are complete. The bot answers questions from the documents with vector search in PostgreSQL, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says so, and a person can take over: the case is saved, and staff answer it through protected endpoints. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. Phase 3 (hybrid search) has started: vector search and PostgreSQL full-text search are built and measured separately; the bot still uses vector search only, because their fusion is not built yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status:** early development. Phases 0 (fundamentals), 1 (backend), 2 (workflow) and 3 (search evaluation) are complete. The bot answers questions from the documents with vector search in PostgreSQL, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says so, and a person can take over: the case is saved, and staff answer it through protected endpoints. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. See [docs/PROGRESS.md](docs/PROGRESS.md).
 > This README grows as each feature is actually built and tested.
 
 ## How a message is answered
@@ -52,16 +52,18 @@ Staff use these endpoints, for example at `/docs` in development. They need the 
 ```powershell
 python -m evaluation.retrieval                    # vector search
 python -m evaluation.retrieval --search keyword   # full-text search
+python -m evaluation.retrieval --search hybrid    # both, fused
 ```
 
-Results for 19 answerable questions and 69 chunks. Hit@3 counts questions with at least one needed piece of evidence in the first three passages:
+Hit@3 counts questions with at least one needed piece of evidence in the first three passages; Recall@3 is the share of all needed pieces. Each half has 19 answerable questions, over 69 chunks:
 
-| Search | Hit@3 | Recall@3 | MRR@10 |
-|---|---|---|---|
-| Vector | 17/19 | 0.87 | 0.83 |
-| Full-text | 15/19 | 0.71 | 0.72 |
+| Search | Hit@3, development half | Hit@3, held-back half | Recall@3, development half | Recall@3, held-back half |
+|---|---|---|---|---|
+| **Vector (used by the bot)** | 17/19 | 19/19 | 0.87 | **1.00** |
+| Full-text | 15/19 | 14/19 | 0.71 | 0.71 |
+| Hybrid (weighted RRF) | 18/19 | 19/19 | 0.89 | 0.97 |
 
-Full-text search is weaker alone, mainly on paraphrases, but finds the two questions that vector search misses. The set is small and self-written, so only large differences mean something. The other half is kept for the final comparison with hybrid search.
+The hybrid variant was chosen on the development half. The rule for using it was fixed before the held-back half was opened: a higher Recall@3 there. It was not met. Over all 38 questions both have a Recall@3 of 0.93 and win two questions each against the other. The set is small and self-written, and vector search was already perfect on the held-back half, so this doesn't show that hybrid search is useless for larger document collections.
 
 ## Documentation
 

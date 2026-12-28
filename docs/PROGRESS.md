@@ -25,12 +25,23 @@ _Last updated: 2026-12-28_
 | 2.4 Conversation memory (**completes Phase 2**) | 2026-12-28 | `app/services/history.py`, two merged searches for follow-ups, `app/services/retention.py` deletes messages after 30 days, migration 0009 |
 | 3.1 Retrieval evaluation | 2026-12-28 | 7 more fictional documents (12 documents, 69 chunks), 44 labelled questions, `python -m evaluation.retrieval`. Baseline of the vector search below |
 | 3.2 PostgreSQL full-text search | 2026-12-28 | `app/rag/keywords.py`, generated `tsvector` column with GIN index (migration 0010), `python -m evaluation.retrieval --search keyword`. Measured alone; the bot doesn't use it yet |
+| 3.3 Hybrid search and decision (**completes Phase 3**) | 2026-12-28 | `app/rag/fusion.py` (weighted RRF), `--search hybrid`. Not better on the held-back questions, so **the bot keeps vector search** |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 3, hybrid search.** 3.1 (baseline) and 3.2 (full-text search, measured alone) are complete. Next: 3.3, both fused with RRF and compared on the unused half. The bot still uses vector search only.
+**Phase 3 (search) is complete.** Next: Phase 4, evaluation of the answers.
+
+The decision of 3.3:
+
+| Search | Hit@3, development half | Hit@3, held-back half | Recall@3, development half | Recall@3, held-back half |
+|---|---|---|---|---|
+| **Vector (used by the bot)** | 17/19 | 19/19 | 0.87 | **1.00** |
+| Full-text | 15/19 | 14/19 | 0.71 | 0.71 |
+| Hybrid (weighted RRF) | 18/19 | 19/19 | 0.89 | 0.97 |
+
+Rule fixed in advance: hybrid search is used only with a higher Recall@3 on the held-back half. Not met. Over all 38 questions: Recall@3 0.934 for both, MRR@10 0.90 (vector) and 0.87 (hybrid), two questions won by each.
 
 Development half (19 answerable questions, 2026-12-28). Vector search:
 
@@ -56,11 +67,10 @@ Full-text search, any word of the question:
 
 Worse alone, but the misses differ: each question is in the first three of at least one search.
 
-The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 questions stay unused until 3.3.
+The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 questions were used once, in 3.3.
 
 ## Pending
 
-- Phase 3: Hybrid search (~~vector baseline~~ → ~~full-text~~ → RRF)
 - Phase 4: Evaluation framework
 - Phase 5: Security and guardrails
 - Phase 6: Optional enhancements (only if a measured need exists)
@@ -147,6 +157,11 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-28 | Three query variants, development half | All words 5 of 19 in the top 3, any word 15, all words first then any 15. Any word kept |
 | 2026-12-28 | Thirteen faults put into the keyword search, migration and report on purpose | 12 caught. Joining only the first code of a chunk was missed; test added, now caught |
 | 2026-12-28 | `python -m pytest -q` | 706 passed, 4 deselected |
+| 2026-12-28 | `python -m pytest -q` (3.3, before implementation) | 3 collection errors (expected TDD red step) |
+| 2026-12-28 | Three RRF variants, development half | Recall@3: constant 60 0.82, constant 10 0.82, vector weighted double 0.89; vector search alone 0.87 |
+| 2026-12-28 | Held-back half, run once per search | Recall@3: vector 1.00, full-text 0.71, hybrid 0.97. The bot keeps vector search |
+| 2026-12-28 | Thirteen faults put into fusion and hybrid search on purpose | All 13 caught |
+| 2026-12-28 | `python -m pytest -q` | 719 passed, 4 deselected |
 
 ## Known issues
 
@@ -172,12 +187,13 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - A question with context embeds two texts, so 500 questions use the whole daily embedding quota.
 - Gemini free-tier quota is tight. Mitigations are recorded in ADR-002 and the decision table below.
 - Free-tier limits (AI Studio, 2026-12-21): Flash-Lite 15 RPM / 250K TPM / **500 RPD**; Embedding 2: 100 RPM / 30K TPM / 1K RPD. Phase 4 must budget chat calls.
-- Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. Baseline in 3.1: look-alikes 3 of 4 in the top 3. In 3.2 full-text search found all 4, including the miss (EC-302). (3.1 blamed that miss on a lost chunk heading; in fact a chunk with heading and prerequisite existed, ranked 5th.)
+- Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. Baseline in 3.1: look-alikes 3 of 4 in the top 3. In 3.2 full-text search found all 4, including the miss (EC-302). Hybrid search repairs it too, but loses other questions (3.3), so **the bot still answers "not found" for EC-302's prerequisite**. (3.1 blamed that miss on a lost chunk heading; in fact a chunk with heading and prerequisite existed, ranked 5th.)
 - Full-text ranking (`ts_rank`) ignores how rare a word is: "Who may use L-204?" is dominated by "may" and "use", and the right chunk is 9th.
 - Full-text search knows no typing errors or synonyms, and only English.
 - ~~Does a multi-text embedding call count as 1 request or N?~~ **Resolved 2026-12-25: per text** (the dashboard showed 10 after 8 + 2 texts). 1,000 RPD = 1,000 texts a day.
 - Fixed-size chunks can lose their heading: `course_catalogue#1` states a prerequisite without naming the course, and the model cited it. Studied in 0.4. 1.4 kept the same chunks so that its results could be compared; to be reconsidered with measurements in Phase 3 and 4.
-- Questions whose evidence is spread over documents are abstained on or answered incompletely (evidence ranked 5th and 12th with K = 3). To be re-measured with hybrid search in Phase 3.
+- Questions whose evidence is spread over documents are abstained on or answered incompletely (evidence ranked 5th and 12th with K = 3). Hybrid search didn't repair this (3.3).
+- The held-back retrieval questions have been used. The next decision about the search needs new, harder ones: vector search was already perfect on them, so they could show no gain.
 - The retrieval questions and the documents have the same author, contain no typing errors and no follow-ups, and are few. They show kinds of failure, not small improvements.
 - Out-of-scope questions still score high (0.643, against 0.720 for a correct chunk), so a similarity threshold is unreliable for abstention. Confirmed in 3.1: a limit that refuses all 3 unanswerable questions also refuses 8 of 19 answerable ones.
 - ~~Chat and embedding failures raise unrelated exception types.~~ **Resolved in 1.4:** `app/llm/gemini.py` turns all of them into `LLMError`. The Phase 0 scripts keep the old behaviour, including tracebacks for a blank question.
@@ -211,3 +227,4 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | Short-term memory with two merged searches; messages deleted after 30 days | See ADR-014 in DECISIONS.md |
 | Search measured on labelled questions, half of them held back; no score limit, no vector index | See ADR-015 in DECISIONS.md |
 | Full-text search in PostgreSQL: any word matches, codes stored as one word | See ADR-016 in DECISIONS.md |
+| Hybrid search built and measured, not used by the bot | See ADR-017 in DECISIONS.md |

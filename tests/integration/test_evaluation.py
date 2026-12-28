@@ -12,6 +12,7 @@ from evaluation.retrieval import (
     answerable_below_limit,
     check_documents,
     evaluate,
+    hybrid_searcher,
     keyword_searcher,
     report,
     vector_search,
@@ -85,3 +86,9 @@ def test_questions_without_any_result_are_counted() -> None:
     outcomes = [Outcome(QUESTIONS[0], [None], None), Outcome(QUESTIONS[1], [1, None], 0.9), Outcome(QUESTIONS[2], [], None)]
     assert "No result at all: 1 of 2 answerable, 1 of 1 without an answer" in report(outcomes)
     assert answerable_below_limit(outcomes) == (0.0, 1)
+
+
+async def test_the_hybrid_search_is_scored_the_same_way(sessions, tmp_path) -> None:
+    await ingest(sessions, FakeLLM(), DOCUMENTS)
+    find = hybrid_searcher(sessions, FakeLLM(), QueryCache(tmp_path / "q.json"))
+    assert [outcome.ranks for outcome in await evaluate(sessions, find, QUESTIONS)] == [[1], [1, 2], []]

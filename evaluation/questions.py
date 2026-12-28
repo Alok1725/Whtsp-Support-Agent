@@ -1,7 +1,8 @@
 """The labelled test questions. Written before the first measurement (ADR-015).
 
-"dev" questions may guide decisions. "test" questions are for the final
-comparison only: a question that influenced the search can no longer judge it.
+"dev" questions guided the choices. "test" questions were used once, for the final
+comparison in 3.3. A question that influenced the search can no longer judge it, so
+the next decision needs new questions.
 """
 
 import json

@@ -2,7 +2,8 @@
 
     python -m evaluation.retrieval                          # vector search, development half
     python -m evaluation.retrieval --search keyword         # full-text search
-    python -m evaluation.retrieval --final                  # test half: only for the final comparison
+    python -m evaluation.retrieval --search hybrid          # both, fused
+    python -m evaluation.retrieval --final                  # test half: used for the decision in 3.3
 
 Needs the database and ingested documents. Costs one embedding per question the
 first time; later runs are free. Makes no chat calls.
@@ -26,6 +27,7 @@ from app.database.models import EMBEDDING_DIMENSIONS, Chunk, Document
 from app.llm.base import LanguageModel, LLMError
 from app.main import create_llm
 from app.rag.documents import SourceDocument, load_documents
+from app.rag.fusion import hybrid_search
 from app.rag.ingestion import content_hash
 from app.rag.keywords import keyword_search
 from app.rag.retrieval import Passage, search
@@ -83,11 +85,26 @@ def vector_search(
 
 
 def keyword_searcher(sessions: async_sessionmaker[AsyncSession]) -> Search:
-    """PostgreSQL full-text search. The bot doesn't use it yet."""
+    """PostgreSQL full-text search. The bot doesn't use it (ADR-017)."""
 
     async def run(question: str) -> list[Passage]:
         async with sessions() as session:
             return await keyword_search(session, question, limit=DEPTH)
+
+    return run
+
+
+def hybrid_searcher(
+    sessions: async_sessionmaker[AsyncSession], llm: LanguageModel, cache: QueryCache
+) -> Search:
+    """Both searches, fused by rank."""
+
+    async def run(question: str) -> list[Passage]:
+        vector = await cache.vector(llm, question)
+        async with sessions() as session:
+            return await hybrid_search(
+                session, vector, question, model=llm.embedding_model, limit=DEPTH
+            )
 
     return run
 
@@ -174,9 +191,11 @@ async def run(split: str, name: str) -> int:
     questions = [question for question in load_questions() if question.split == split]
     try:
         await check_documents(sessions, llm, load_documents(DOCUMENTS))
+        cache = QueryCache(CACHE)
         searches: dict[str, Search] = {
-            "vector": vector_search(sessions, llm, QueryCache(CACHE)),
+            "vector": vector_search(sessions, llm, cache),
             "keyword": keyword_searcher(sessions),
+            "hybrid": hybrid_searcher(sessions, llm, cache),
         }
         outcomes = await evaluate(sessions, searches[name], questions)
     except (LLMError, NotIngested) as error:
@@ -191,7 +210,7 @@ async def run(split: str, name: str) -> int:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Score the search on the labelled questions.")
-    parser.add_argument("--final", action="store_true", help="use the held-out test half")
-    parser.add_argument("--search", default="vector", choices=["vector", "keyword"])
+    parser.add_argument("--final", action="store_true", help="use the test half (no longer unseen: it decided Milestone 3.3)")
+    parser.add_argument("--search", default="vector", choices=["vector", "keyword", "hybrid"])
     arguments = parser.parse_args()
     sys.exit(asyncio.run(run("test" if arguments.final else "dev", arguments.search)))
