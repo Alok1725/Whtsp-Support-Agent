@@ -1,0 +1,494 @@
+{
+ "setup": {
+  "search": "vector",
+  "top_k": 3,
+  "split": "practice",
+  "chat_model": "gemini-3.5-flash-lite",
+  "embedding_model": "gemini-embedding-2",
+  "questions": "def53f10cc98",
+  "prompt": "2de0cb6d9953"
+ },
+ "results": [
+  {
+   "id": "condition-1",
+   "type": "condition",
+   "question": "I have accepted an offer from a company. Can I still apply to others?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 1,
+   "facts_found": 1,
+   "missing": [],
+   "wrong": [],
+   "reply": "A student who has accepted an offer cannot take part in further drives, except for a dream company. A student may apply to at most two dream companies after accepting an offer.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "accepted an offer cannot take part in further drives, except for a dream company.",
+    "A student may apply to at most two dream companies after accepting an offer."
+   ],
+   "sources": [
+    "Placement Policy"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "placement_policy#1",
+    "placement_policy#0",
+    "placement_policy#3"
+   ],
+   "evidence_ranks": [
+    2
+   ],
+   "attempts": 1,
+   "input_tokens": 593,
+   "output_tokens": 134,
+   "duration_ms": 1733,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 525
+  },
+  {
+   "id": "condition-2",
+   "type": "condition",
+   "question": "Can my cousin pick up my certificate for me?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 2,
+   "facts_found": 2,
+   "missing": [],
+   "wrong": [],
+   "reply": "Another person can collect your certificate for you if they have a signed letter and a copy of your identity card.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "Another person can collect them with a signed letter and a copy of the student's identity card."
+   ],
+   "sources": [
+    "Forms and Certificates"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "forms_and_certificates#6",
+    "forms_and_certificates#7",
+    "forms_and_certificates#5"
+   ],
+   "evidence_ranks": [
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 564,
+   "output_tokens": 89,
+   "duration_ms": 31954,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 454
+  },
+  {
+   "id": "condition-3",
+   "type": "condition",
+   "question": "I finish my paper after 40 minutes. Can I leave the hall then?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 1,
+   "facts_found": 1,
+   "missing": [],
+   "wrong": [],
+   "reply": "No student may leave the hall during the first hour.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "No student may leave the hall during the first hour."
+   ],
+   "sources": [
+    "Examination Regulations"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "examination_regulations#0",
+    "examination_regulations#1",
+    "attendance_policy#0"
+   ],
+   "evidence_ranks": [
+    2
+   ],
+   "attempts": 1,
+   "input_tokens": 609,
+   "output_tokens": 69,
+   "duration_ms": 1456,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 423
+  },
+  {
+   "id": "condition-4",
+   "type": "condition",
+   "question": "Will the health centre give me free medicine for a whole week?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 1,
+   "facts_found": 1,
+   "missing": [],
+   "wrong": [],
+   "reply": "Medicines are given free of charge for the first three days of an illness.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "Medicines are given free of charge for the first three days of an illness."
+   ],
+   "sources": [
+    "Student Support Services"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "student_support#0",
+    "student_support#3",
+    "student_support#4"
+   ],
+   "evidence_ranks": [
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 616,
+   "output_tokens": 79,
+   "duration_ms": 39791,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 640
+  },
+  {
+   "id": "condition-5",
+   "type": "condition",
+   "question": "I got 45 marks in total, 20 of them in the end-semester examination. Did I pass the course?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 1,
+   "facts_found": 1,
+   "missing": [],
+   "wrong": [],
+   "reply": "You did not pass the course because you need at least 24 marks in the end-semester examination, but you only got 20.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "A student needs at least 40 marks in total, and at least 24 marks in the end-semester examination, to pass a course."
+   ],
+   "sources": [
+    "Examination Regulations"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "examination_regulations#0",
+    "electronics_course_catalogue#3",
+    "electronics_course_catalogue#2"
+   ],
+   "evidence_ranks": [
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 672,
+   "output_tokens": 108,
+   "duration_ms": 34100,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 462
+  },
+  {
+   "id": "condition-6",
+   "type": "condition",
+   "question": "Can I complain about a teacher without giving my name?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 1,
+   "facts_found": 1,
+   "missing": [],
+   "wrong": [],
+   "reply": "Anonymous complaints are accepted only in cases of ragging.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "Anonymous complaints are accepted only in cases of ragging."
+   ],
+   "sources": [
+    "Student Support Services"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "student_support#1",
+    "attendance_policy#2",
+    "student_support#0"
+   ],
+   "evidence_ranks": [
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 564,
+   "output_tokens": 69,
+   "duration_ms": 8124,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 436
+  },
+  {
+   "id": "several_parts-1",
+   "type": "several_parts",
+   "question": "What does a bonafide certificate cost, and how fast do I get it?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 2,
+   "facts_found": 2,
+   "missing": [],
+   "wrong": [],
+   "reply": "A bonafide certificate is free and is issued within two working days.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "A bonafide certificate is free and is issued within two working days."
+   ],
+   "sources": [
+    "Forms and Certificates"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "forms_and_certificates#2",
+    "forms_and_certificates#1",
+    "forms_and_certificates#6"
+   ],
+   "evidence_ranks": [
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 629,
+   "output_tokens": 77,
+   "duration_ms": 1489,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 447
+  },
+  {
+   "id": "several_parts-2",
+   "type": "several_parts",
+   "question": "By when must I ask for overnight leave, and what does the form need?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 3,
+   "facts_found": 3,
+   "missing": [],
+   "wrong": [],
+   "reply": "You must submit a leave form to the warden at least 24 hours in advance. The form needs a parent's signature and the address where the student will stay.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "A student who wants to stay outside overnight must submit a leave form to the warden at least 24 hours in advance.",
+    "The form needs a parent's signature and the address where the student will stay."
+   ],
+   "sources": [
+    "Hostel Rules"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "hostel_rules#1",
+    "hostel_rules#0",
+    "forms_and_certificates#3"
+   ],
+   "evidence_ranks": [
+    1,
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 599,
+   "output_tokens": 145,
+   "duration_ms": 1588,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 468
+  },
+  {
+   "id": "several_parts-3",
+   "type": "several_parts",
+   "question": "I am moving out of the hostel at the end of my course and want my caution deposit back. Which forms do I need?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 2,
+   "facts_found": 2,
+   "missing": [],
+   "wrong": [],
+   "reply": "You need Form HS-6 to leave the hostel for good, which must be handed in 30 days in advance, and Form FE-3 to claim the refund of the caution deposit after the course.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "Form HS-6 is used to leave the hostel for good and must be handed in 30 days in advance.",
+    "Form FE-3 is used to claim the refund of the caution deposit after the course."
+   ],
+   "sources": [
+    "Forms and Certificates"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "forms_and_certificates#3",
+    "forms_and_certificates#4",
+    "forms_and_certificates#1"
+   ],
+   "evidence_ranks": [
+    1,
+    2
+   ],
+   "attempts": 1,
+   "input_tokens": 617,
+   "output_tokens": 152,
+   "duration_ms": 3914,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 410
+  },
+  {
+   "id": "several_parts-4",
+   "type": "several_parts",
+   "question": "For how long can I book a group study room, and for how long a machine with a graphics card?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 2,
+   "facts_found": 2,
+   "missing": [],
+   "wrong": [],
+   "reply": "You can book a group study room for at most two hours per day. Machines with graphics cards are reserved in blocks of four hours.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "Group study rooms G-1 to G-4 are booked on the library portal for at most two hours per day.",
+    "Machines with graphics cards are reserved on the laboratory portal in blocks of four hours."
+   ],
+   "sources": [
+    "Library Rules",
+    "Computer Laboratory Rules"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "computer_lab_rules#2",
+    "library_rules#3",
+    "computer_lab_rules#3"
+   ],
+   "evidence_ranks": [
+    2,
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 598,
+   "output_tokens": 135,
+   "duration_ms": 8055,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 473
+  },
+  {
+   "id": "several_parts-5",
+   "type": "several_parts",
+   "question": "What happens to my booking if I come late to a group study room, and what if I log in late to a reserved lab machine?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 2,
+   "facts_found": 2,
+   "missing": [],
+   "wrong": [],
+   "reply": "Your group study room booking is cancelled if nobody arrives within 15 minutes. Additionally, your lab machine reservation is lost if you do not log in within 20 minutes.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "A booking is cancelled if nobody arrives within 15 minutes.",
+    "A reservation is lost if the student does not log in within 20 minutes."
+   ],
+   "sources": [
+    "Library Rules",
+    "Computer Laboratory Rules"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "computer_lab_rules#3",
+    "computer_lab_rules#2",
+    "library_rules#3"
+   ],
+   "evidence_ranks": [
+    3,
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 604,
+   "output_tokens": 134,
+   "duration_ms": 1169,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 393
+  },
+  {
+   "id": "several_parts-6",
+   "type": "several_parts",
+   "question": "When is my internship report due, and what do I need to get the credits?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 3,
+   "facts_found": 3,
+   "missing": [],
+   "wrong": [],
+   "reply": "The internship report is due within two weeks of the end of the internship. To get the credits, you need a certificate from the company and a presentation before a panel of two teachers.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "A completed internship carries 2 credits. The student needs a certificate from the company and a presentation before a panel of two teachers.",
+    "The internship report is due within two weeks of the end of the internship."
+   ],
+   "sources": [
+    "Placement Policy"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "placement_policy#6",
+    "placement_policy#5",
+    "placement_policy#2"
+   ],
+   "evidence_ranks": [
+    3,
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 554,
+   "output_tokens": 146,
+   "duration_ms": 2058,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 450
+  }
+ ]
+}

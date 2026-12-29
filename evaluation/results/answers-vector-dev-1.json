@@ -5,7 +5,8 @@
   "split": "dev",
   "chat_model": "gemini-3.5-flash-lite",
   "embedding_model": "gemini-embedding-2",
-  "questions": "5d5027796c57"
+  "questions": "5d5027796c57",
+  "prompt": "e790ec128304"
  },
  "results": [
   {

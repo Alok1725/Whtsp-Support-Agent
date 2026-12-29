@@ -1,0 +1,520 @@
+{
+ "setup": {
+  "search": "vector",
+  "top_k": 5,
+  "split": "check",
+  "chat_model": "gemini-3.5-flash-lite",
+  "embedding_model": "gemini-embedding-2",
+  "questions": "def53f10cc98",
+  "prompt": "e790ec128304"
+ },
+ "results": [
+  {
+   "id": "condition-7",
+   "type": "condition",
+   "question": "My attendance is 60 percent because I was in hospital. Can the principal still let me write the examination?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 1,
+   "facts_found": 1,
+   "missing": [],
+   "wrong": [],
+   "reply": "No, a shortage below 65 percent cannot be condoned for any reason.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "A shortage below 65 percent cannot be condoned for any reason."
+   ],
+   "sources": [
+    "Attendance Policy"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "attendance_policy#0",
+    "attendance_policy#1",
+    "examination_regulations#0",
+    "attendance_policy#2",
+    "hostel_rules#1"
+   ],
+   "evidence_ranks": [
+    2
+   ],
+   "attempts": 1,
+   "input_tokens": 752,
+   "output_tokens": 79,
+   "duration_ms": 7459,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 548
+  },
+  {
+   "id": "condition-8",
+   "type": "condition",
+   "question": "Can I spend a night at home during the examination period?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 1,
+   "facts_found": 1,
+   "missing": [],
+   "wrong": [],
+   "reply": "Overnight leave is not granted during the examination period except in a medical emergency.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "Overnight leave is not granted during the examination period except in a medical emergency."
+   ],
+   "sources": [
+    "Hostel Rules"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "hostel_rules#1",
+    "hostel_rules#0",
+    "examination_regulations#0",
+    "hostel_rules#2",
+    "hostel_rules#3"
+   ],
+   "evidence_ranks": [
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 804,
+   "output_tokens": 51,
+   "duration_ms": 5051,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 470
+  },
+  {
+   "id": "condition-9",
+   "type": "condition",
+   "question": "Can I renew a library book as often as I want?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 2,
+   "facts_found": 2,
+   "missing": [],
+   "wrong": [],
+   "reply": "No, a book can only be renewed once on the library portal if nobody else has reserved it.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "A book can be renewed once on the library portal if nobody else has reserved it."
+   ],
+   "sources": [
+    "Library Rules"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "library_rules#1",
+    "library_rules#6",
+    "library_rules#2",
+    "library_rules#5",
+    "library_rules#3"
+   ],
+   "evidence_ranks": [
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 754,
+   "output_tokens": 84,
+   "duration_ms": 1135,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 407
+  },
+  {
+   "id": "condition-10",
+   "type": "condition",
+   "question": "My train is late and I will reach the examination hall 20 minutes after the start. Will I still be let in?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 1,
+   "facts_found": 1,
+   "missing": [],
+   "wrong": [],
+   "reply": "Yes, you will be let in because entry to the examination hall closes 30 minutes after the start of the paper.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "Entry to the examination hall closes 30 minutes after the start of the paper."
+   ],
+   "sources": [
+    "Examination Regulations"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "examination_regulations#0",
+    "examination_regulations#1",
+    "transport_rules#6",
+    "examination_regulations#3",
+    "attendance_policy#0"
+   ],
+   "evidence_ranks": [
+    2
+   ],
+   "attempts": 1,
+   "input_tokens": 742,
+   "output_tokens": 89,
+   "duration_ms": 1481,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 449
+  },
+  {
+   "id": "condition-11",
+   "type": "condition",
+   "question": "May I leave a training job running on a lab machine overnight?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 1,
+   "facts_found": 1,
+   "missing": [],
+   "wrong": [],
+   "reply": "Yes, long training jobs may run at night with the consent of your project guide.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "Long training jobs may run at night with the consent of the project guide."
+   ],
+   "sources": [
+    "Computer Laboratory Rules"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "computer_lab_rules#2",
+    "computer_lab_rules#3",
+    "computer_lab_rules#5",
+    "computer_lab_rules#0",
+    "computer_lab_rules#4"
+   ],
+   "evidence_ranks": [
+    2
+   ],
+   "attempts": 1,
+   "input_tokens": 777,
+   "output_tokens": 79,
+   "duration_ms": 2701,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 434
+  },
+  {
+   "id": "condition-12",
+   "type": "condition",
+   "question": "I found an internship at a company that is not on the approved list. Can I take it?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 1,
+   "facts_found": 1,
+   "missing": [],
+   "wrong": [],
+   "reply": "Yes, but an internship outside the approved list needs the consent of the placement officer.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "An internship outside the approved list needs the consent of the placement officer."
+   ],
+   "sources": [
+    "Placement Policy"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "placement_policy#5",
+    "placement_policy#6",
+    "placement_policy#1",
+    "placement_policy#2",
+    "placement_policy#0"
+   ],
+   "evidence_ranks": [
+    4
+   ],
+   "attempts": 1,
+   "input_tokens": 737,
+   "output_tokens": 78,
+   "duration_ms": 35462,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 414
+  },
+  {
+   "id": "several_parts-7",
+   "type": "several_parts",
+   "question": "What time does the health centre open, and do I have to pay for a consultation?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 2,
+   "facts_found": 2,
+   "missing": [],
+   "wrong": [],
+   "reply": "The health centre is open from 8:00 AM to 8:00 PM every day. Consultations are free for all students.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "The health centre is open from 8:00 AM to 8:00 PM every day, and a nurse is on call at night.",
+    "Consultations are free for all students."
+   ],
+   "sources": [
+    "Student Support Services"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "student_support#0",
+    "student_support#3",
+    "student_support#4",
+    "library_rules#0",
+    "student_support#2"
+   ],
+   "evidence_ranks": [
+    1,
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 823,
+   "output_tokens": 137,
+   "duration_ms": 1886,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 452
+  },
+  {
+   "id": "several_parts-8",
+   "type": "several_parts",
+   "question": "What do I have to bring to a placement drive, and how long may my resume be?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 3,
+   "facts_found": 3,
+   "missing": [],
+   "wrong": [],
+   "reply": "You must bring three printed resumes, two photographs, and the mark sheets of all semesters to every drive. Additionally, your resume may not be longer than one page.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "A student brings three printed resumes, two photographs and the mark sheets of all semesters to every drive.",
+    "The resume must use the template PL-1 and may not be longer than one page."
+   ],
+   "sources": [
+    "Placement Policy"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "placement_policy#4",
+    "placement_policy#1",
+    "placement_policy#2",
+    "placement_policy#5",
+    "placement_policy#3"
+   ],
+   "evidence_ranks": [
+    1,
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 764,
+   "output_tokens": 139,
+   "duration_ms": 3867,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 402
+  },
+  {
+   "id": "several_parts-9",
+   "type": "several_parts",
+   "question": "What do I pay for a new bus pass if I lose mine, and for a duplicate degree certificate?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 2,
+   "facts_found": 2,
+   "missing": [],
+   "wrong": [],
+   "reply": "A lost bus pass is replaced for Rs. 150 at the transport office. A duplicate degree certificate costs Rs. 2,000.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "A lost pass is replaced for Rs. 150 at the transport office.",
+    "A duplicate degree certificate costs Rs. 2,000 and needs a police report about the loss of the original."
+   ],
+   "sources": [
+    "Transport Rules",
+    "Forms and Certificates"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "forms_and_certificates#7",
+    "forms_and_certificates#6",
+    "forms_and_certificates#2",
+    "transport_rules#1",
+    "forms_and_certificates#5"
+   ],
+   "evidence_ranks": [
+    4,
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 792,
+   "output_tokens": 142,
+   "duration_ms": 1326,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 436
+  },
+  {
+   "id": "several_parts-10",
+   "type": "several_parts",
+   "question": "When can I visit the international office, and at what time are certificates handed out?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 2,
+   "facts_found": 2,
+   "missing": [],
+   "wrong": [],
+   "reply": "You can visit the international office from Monday to Thursday between 10:00 AM and 1:00 PM. Certificates are handed out in person at counter 5 between 11:00 AM and 3:00 PM.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "It is open from Monday to Thursday between 10:00 AM and 1:00 PM.",
+    "Certificates are collected in person at counter 5 between 11:00 AM and 3:00 PM."
+   ],
+   "sources": [
+    "Student Support Services",
+    "Forms and Certificates"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "forms_and_certificates#6",
+    "student_support#5",
+    "forms_and_certificates#2",
+    "forms_and_certificates#5",
+    "forms_and_certificates#0"
+   ],
+   "evidence_ranks": [
+    2,
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 813,
+   "output_tokens": 169,
+   "duration_ms": 7327,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 406
+  },
+  {
+   "id": "several_parts-11",
+   "type": "several_parts",
+   "question": "How many credits do I get for the major project, and how many for an internship?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 2,
+   "facts_found": 2,
+   "missing": [],
+   "wrong": [],
+   "reply": "You get 8 credits for the major project and 2 credits for a completed internship.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "The major project EC-490 carries 8 credits",
+    "A completed internship carries 2 credits."
+   ],
+   "sources": [
+    "Course Catalogue: Electronics",
+    "Placement Policy"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "electronics_course_catalogue#6",
+    "electronics_course_catalogue#5",
+    "placement_policy#6",
+    "placement_policy#5",
+    "electronics_course_catalogue#4"
+   ],
+   "evidence_ranks": [
+    1,
+    3
+   ],
+   "attempts": 1,
+   "input_tokens": 750,
+   "output_tokens": 107,
+   "duration_ms": 1075,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 412
+  },
+  {
+   "id": "several_parts-12",
+   "type": "several_parts",
+   "question": "Which form do I use to ask for new software in the lab, who has to sign it, and when do I get an answer?",
+   "behaviour": [
+    "answer"
+   ],
+   "grade": "correct",
+   "outcome": "answer",
+   "facts": 3,
+   "facts_found": 3,
+   "missing": [],
+   "wrong": [],
+   "reply": "You use form IT-4 to request new software, it must be signed by a teacher, and you will receive an answer within five working days.",
+   "result": "supported",
+   "problem": null,
+   "quotes": [
+    "A request for new software is made with form IT-4 and must be signed by a teacher.",
+    "The request is answered within five working days."
+   ],
+   "sources": [
+    "Computer Laboratory Rules"
+   ],
+   "sources_ok": true,
+   "passages": [
+    "computer_lab_rules#4",
+    "computer_lab_rules#5",
+    "computer_lab_rules#2",
+    "computer_lab_rules#3",
+    "library_rules#6"
+   ],
+   "evidence_ranks": [
+    1,
+    1
+   ],
+   "attempts": 1,
+   "input_tokens": 764,
+   "output_tokens": 127,
+   "duration_ms": 5733,
+   "error_code": null,
+   "errors": 0,
+   "search_ms": 458
+  }
+ ]
+}

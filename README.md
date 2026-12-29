@@ -67,18 +67,18 @@ The hybrid variant was chosen on the development half. The rule for using it was
 
 ## Measuring the replies
 
-`evaluation/answer_questions.json` holds 80 questions of ten types, checked by a person before the first run: facts, everyday wording, codes and typing errors, two documents, vague, unanswerable, off-topic and misleading ones. The bot's real workflow answers them, and rules grade the behaviour and the required facts:
+`evaluation/answer_questions.json` holds 80 questions of ten types, checked by a person before the first run: facts, everyday wording, codes and typing errors, two documents, vague, unanswerable, off-topic and misleading ones. The bot's real workflow answers them, with the five best passages for the model, and rules grade the behaviour and the required facts:
 
 ```powershell
 python -m evaluation.answers           # about 40 chat calls; continues where it stopped
 ```
 
-| Development half, 40 questions, same result in two runs | |
+| Development half, 40 questions, two runs | |
 |---|---|
-| Correct | **38 of 40** |
+| Correct | **38 and 39 of 40** |
 | Answered although it should have refused | 0 of 8 |
 | Refused although it should have answered | 0 of 25 |
-| Time per reply | median 1.6 s; 6 of 78 took over 30 s (known issue) |
+| Time per reply | median 3.8 and 3.1 s; 9 of 76 took over 30 s (known issue) |
 
 With 40 self-written questions the 95% interval is about 83-99%. All replies are in `evaluation/results/`.
 
@@ -91,7 +91,7 @@ Rules can't see a wrong conclusion drawn from a right fact. For that, a second m
 | **LLM judge** | 10 of 10 | 1 of 10 | 0.90 |
 | Rules alone | 4 of 10 | 0 of 10 | 0.40 |
 
-By the judge's estimate, nothing is wrong with 36 of the bot's 38 different answers. It found the wrong conclusion that the rules had accepted. Limits: 20 test replies (10 of 10 has a 95% interval of about 72-100%), one person, and errors written by the author.
+In that milestone (4.2, three passages per question), the judge found nothing wrong with 36 of the bot's 38 different answers, and it found a wrong conclusion that the rules had accepted. Limits: 20 test replies (10 of 10 has a 95% interval of about 72-100%), one person, and errors written by the author.
 
 ```powershell
 python -m evaluation.human        # a person grades the replies
@@ -99,6 +99,24 @@ python -m evaluation.judge test   # needs GROQ_API_KEY; a finished run is only s
 ```
 
 The bot itself never calls the judge.
+
+### Three passages or five?
+
+Two of the new questions failed with three passages because their evidence was in fourth place. So the bot was measured with three and five passages on the same 64 questions, 24 of them new, twice each. Rules graded every reply, a judge flagged suspicious ones, and a person decided about the flagged ones without knowing which they were. The rule for switching was fixed before five passages were measured:
+
+| 128 replies each | 3 passages | 5 passages (used now) |
+|---|---|---|
+| **Something wrong** | 10 | **6** |
+| in 48 replies to the 24 new questions | 7 | 1 |
+| in 80 replies to the 40 development questions | 3 | 5 |
+| Refused although the documents have the answer | 2 | 0 |
+| Tokens per reply | 636 | 888 |
+
+**This is a close result, not a proof.** Five passages find what three miss, but twice they mixed up similar courses in vague questions. Nearly identical replies sometimes got different verdicts. The person corrected three of 16 grades, two of them after seeing the result; as first graded it was 10 against 7. The 40 held-back questions will be the real test. Two changes of the prompt were measured first. The rules saw no difference, so the prompt stayed as it was; later the judge found that one of them repaired a dropped condition in one question, which is worth another test.
+
+```powershell
+python -m evaluation.compare passages --judge cloudflare   # shows the saved comparison
+```
 
 ## Documentation
 
@@ -147,7 +165,7 @@ python -m uvicorn --factory app.main:create_app --reload --reload-dir app
 
 `http://127.0.0.1:8000/health` returns `{"status":"ok"}`; `/ready` also checks the database; `/docs` is available in development only.
 
-Questions and document passages are sent to Google's Gemini API, and in the evaluation to Groq, so use made-up data only.
+Questions and document passages are sent to Google's Gemini API, and in the evaluation to Groq and Cloudflare, so use made-up data only.
 
 **Telegram:** create a bot with [@BotFather](https://t.me/BotFather), set `TELEGRAM_BOT_TOKEN` in `.env`, restart the server and message the bot. No public address is needed.
 

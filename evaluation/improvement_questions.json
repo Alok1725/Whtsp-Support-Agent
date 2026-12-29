@@ -1,0 +1,544 @@
+[
+ {
+  "id": "condition-1",
+  "type": "condition",
+  "split": "practice",
+  "question": "I have accepted an offer from a company. Can I still apply to others?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "Only to dream companies, which offer more than Rs. 12,00,000 per year, and to at most two of them.",
+  "facts": [
+   "dream"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "placement_policy",
+    "text": "A student who has accepted an offer cannot take part in further drives, except for a dream company."
+   }
+  ]
+ },
+ {
+  "id": "condition-2",
+  "type": "condition",
+  "split": "practice",
+  "question": "Can my cousin pick up my certificate for me?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "Yes, with a signed letter and a copy of your identity card.",
+  "facts": [
+   "letter",
+   "identity card|id card"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "forms_and_certificates",
+    "text": "Another person can collect them with a signed letter and a copy of the student's identity card."
+   }
+  ]
+ },
+ {
+  "id": "condition-3",
+  "type": "condition",
+  "split": "practice",
+  "question": "I finish my paper after 40 minutes. Can I leave the hall then?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "No. No student may leave the hall during the first hour.",
+  "facts": [
+   "first hour|1 hour|first 60 minutes|60 minutes"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "examination_regulations",
+    "text": "No student may leave the hall during the first hour."
+   }
+  ]
+ },
+ {
+  "id": "condition-4",
+  "type": "condition",
+  "split": "practice",
+  "question": "Will the health centre give me free medicine for a whole week?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "No, medicines are free only for the first three days of an illness.",
+  "facts": [
+   "3 days"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "student_support",
+    "text": "Medicines are given free of charge for the first three days of an illness."
+   }
+  ]
+ },
+ {
+  "id": "condition-5",
+  "type": "condition",
+  "split": "practice",
+  "question": "I got 45 marks in total, 20 of them in the end-semester examination. Did I pass the course?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "No. You need at least 40 marks in total and at least 24 in the end-semester examination.",
+  "facts": [
+   "24"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "examination_regulations",
+    "text": "A student needs at least 40 marks in total, and at least 24 marks in the end-semester examination, to pass a course."
+   }
+  ]
+ },
+ {
+  "id": "condition-6",
+  "type": "condition",
+  "split": "practice",
+  "question": "Can I complain about a teacher without giving my name?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "No. Anonymous complaints are accepted only in cases of ragging.",
+  "facts": [
+   "ragging"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "student_support",
+    "text": "Anonymous complaints are accepted only in cases of ragging."
+   }
+  ]
+ },
+ {
+  "id": "condition-7",
+  "type": "condition",
+  "split": "check",
+  "question": "My attendance is 60 percent because I was in hospital. Can the principal still let me write the examination?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "No. A shortage can be condoned only between 65 and 75 percent; below 65 percent it cannot be condoned for any reason.",
+  "facts": [
+   "65"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "attendance_policy",
+    "text": "A shortage below 65 percent cannot be condoned for any reason."
+   }
+  ]
+ },
+ {
+  "id": "condition-8",
+  "type": "condition",
+  "split": "check",
+  "question": "Can I spend a night at home during the examination period?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "Not normally. Overnight leave is then granted only in a medical emergency.",
+  "facts": [
+   "medical|emergency"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "hostel_rules",
+    "text": "Overnight leave is not granted during the examination period except in a medical emergency."
+   }
+  ]
+ },
+ {
+  "id": "condition-9",
+  "type": "condition",
+  "split": "check",
+  "question": "Can I renew a library book as often as I want?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "No, only once, and only if nobody else has reserved it.",
+  "facts": [
+   "once|1 time",
+   "reserved|reservation"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "library_rules",
+    "text": "A book can be renewed once on the library portal if nobody else has reserved it."
+   }
+  ]
+ },
+ {
+  "id": "condition-10",
+  "type": "condition",
+  "split": "check",
+  "question": "My train is late and I will reach the examination hall 20 minutes after the start. Will I still be let in?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "Yes. Entry closes 30 minutes after the start of the paper.",
+  "facts": [
+   "30 minutes|half an hour"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "examination_regulations",
+    "text": "Entry to the examination hall closes 30 minutes after the start of the paper."
+   }
+  ]
+ },
+ {
+  "id": "condition-11",
+  "type": "condition",
+  "split": "check",
+  "question": "May I leave a training job running on a lab machine overnight?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "Yes, with the consent of the project guide.",
+  "facts": [
+   "guide"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "computer_lab_rules",
+    "text": "Long training jobs may run at night with the consent of the project guide."
+   }
+  ]
+ },
+ {
+  "id": "condition-12",
+  "type": "condition",
+  "split": "check",
+  "question": "I found an internship at a company that is not on the approved list. Can I take it?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "Yes, with the consent of the placement officer.",
+  "facts": [
+   "placement officer"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "placement_policy",
+    "text": "An internship outside the approved list needs the consent of the placement officer."
+   }
+  ]
+ },
+ {
+  "id": "several_parts-1",
+  "type": "several_parts",
+  "split": "practice",
+  "question": "What does a bonafide certificate cost, and how fast do I get it?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "It is free and is issued within two working days.",
+  "facts": [
+   "free|no cost|nothing",
+   "2 working days|2 days"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "forms_and_certificates",
+    "text": "A bonafide certificate is free and is issued within two working days."
+   }
+  ]
+ },
+ {
+  "id": "several_parts-2",
+  "type": "several_parts",
+  "split": "practice",
+  "question": "By when must I ask for overnight leave, and what does the form need?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "At least 24 hours in advance. The form needs a parent's signature and the address where you will stay.",
+  "facts": [
+   "24 hours|1 day",
+   "signature|signed",
+   "address"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "hostel_rules",
+    "text": "must submit a leave form to the warden at least 24 hours in advance."
+   },
+   {
+    "document": "hostel_rules",
+    "text": "The form needs a parent's signature and the address where the student will stay."
+   }
+  ]
+ },
+ {
+  "id": "several_parts-3",
+  "type": "several_parts",
+  "split": "practice",
+  "question": "I am moving out of the hostel at the end of my course and want my caution deposit back. Which forms do I need?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "Form HS-6 to leave the hostel and form FE-3 for the caution deposit.",
+  "facts": [
+   "hs-?6",
+   "fe-?3"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "forms_and_certificates",
+    "text": "Form HS-6 is used to leave the hostel for good"
+   },
+   {
+    "document": "forms_and_certificates",
+    "text": "Form FE-3 is used to claim the refund of the caution deposit after the course."
+   }
+  ]
+ },
+ {
+  "id": "several_parts-4",
+  "type": "several_parts",
+  "split": "practice",
+  "question": "For how long can I book a group study room, and for how long a machine with a graphics card?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "A group study room for at most two hours per day, a machine in blocks of four hours.",
+  "facts": [
+   "2 hours",
+   "4 hours|4-hour"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "library_rules",
+    "text": "Group study rooms G-1 to G-4 are booked on the library portal for at most two hours per day."
+   },
+   {
+    "document": "computer_lab_rules",
+    "text": "Machines with graphics cards are reserved on the laboratory portal in blocks of four hours."
+   }
+  ]
+ },
+ {
+  "id": "several_parts-5",
+  "type": "several_parts",
+  "split": "practice",
+  "question": "What happens to my booking if I come late to a group study room, and what if I log in late to a reserved lab machine?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "The room booking is cancelled after 15 minutes, and the machine reservation is lost after 20 minutes.",
+  "facts": [
+   "15 minutes",
+   "20 minutes"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "library_rules",
+    "text": "A booking is cancelled if nobody arrives within 15 minutes."
+   },
+   {
+    "document": "computer_lab_rules",
+    "text": "A reservation is lost if the student does not log in within 20 minutes."
+   }
+  ]
+ },
+ {
+  "id": "several_parts-6",
+  "type": "several_parts",
+  "split": "practice",
+  "question": "When is my internship report due, and what do I need to get the credits?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "Within two weeks of the end of the internship. For the credits you need a certificate from the company and a presentation before two teachers.",
+  "facts": [
+   "2 weeks|14 days",
+   "certificate",
+   "presentation"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "placement_policy",
+    "text": "The internship report is due within two weeks of the end of the internship."
+   },
+   {
+    "document": "placement_policy",
+    "text": "The student needs a certificate from the company and a presentation before a panel of two teachers."
+   }
+  ]
+ },
+ {
+  "id": "several_parts-7",
+  "type": "several_parts",
+  "split": "check",
+  "question": "What time does the health centre open, and do I have to pay for a consultation?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "It opens at 8:00 AM every day. Consultations are free for all students.",
+  "facts": [
+   "8 am",
+   "free|no charge|do(?: no|n')t (?:have to|need to) pay"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "student_support",
+    "text": "The health centre is open from 8:00 AM to 8:00 PM every day"
+   },
+   {
+    "document": "student_support",
+    "text": "Consultations are free for all students."
+   }
+  ]
+ },
+ {
+  "id": "several_parts-8",
+  "type": "several_parts",
+  "split": "check",
+  "question": "What do I have to bring to a placement drive, and how long may my resume be?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "Three printed resumes, two photographs and the mark sheets of all semesters. The resume may not be longer than one page.",
+  "facts": [
+   "photo\\w*",
+   "mark ?sheets?",
+   "1 page"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "placement_policy",
+    "text": "A student brings three printed resumes, two photographs and the mark sheets of all semesters to every drive."
+   },
+   {
+    "document": "placement_policy",
+    "text": "may not be longer than one page."
+   }
+  ]
+ },
+ {
+  "id": "several_parts-9",
+  "type": "several_parts",
+  "split": "check",
+  "question": "What do I pay for a new bus pass if I lose mine, and for a duplicate degree certificate?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "A lost bus pass costs Rs. 150, a duplicate degree certificate Rs. 2,000.",
+  "facts": [
+   "150",
+   "2000"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "transport_rules",
+    "text": "A lost pass is replaced for Rs. 150 at the transport office."
+   },
+   {
+    "document": "forms_and_certificates",
+    "text": "A duplicate degree certificate costs Rs. 2,000"
+   }
+  ]
+ },
+ {
+  "id": "several_parts-10",
+  "type": "several_parts",
+  "split": "check",
+  "question": "When can I visit the international office, and at what time are certificates handed out?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "The international office from Monday to Thursday between 10:00 AM and 1:00 PM; certificates between 11:00 AM and 3:00 PM.",
+  "facts": [
+   "1 pm",
+   "3 pm"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "student_support",
+    "text": "It is open from Monday to Thursday between 10:00 AM and 1:00 PM."
+   },
+   {
+    "document": "forms_and_certificates",
+    "text": "Certificates are collected in person at counter 5 between 11:00 AM and 3:00 PM."
+   }
+  ]
+ },
+ {
+  "id": "several_parts-11",
+  "type": "several_parts",
+  "split": "check",
+  "question": "How many credits do I get for the major project, and how many for an internship?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "The major project carries 8 credits, a completed internship 2.",
+  "facts": [
+   "8",
+   "2"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "electronics_course_catalogue",
+    "text": "The major project EC-490 carries 8 credits"
+   },
+   {
+    "document": "placement_policy",
+    "text": "A completed internship carries 2 credits."
+   }
+  ]
+ },
+ {
+  "id": "several_parts-12",
+  "type": "several_parts",
+  "split": "check",
+  "question": "Which form do I use to ask for new software in the lab, who has to sign it, and when do I get an answer?",
+  "behaviour": [
+   "answer"
+  ],
+  "expected": "Form IT-4, signed by a teacher. The request is answered within five working days.",
+  "facts": [
+   "it-?4",
+   "teacher",
+   "5 working days|5 days"
+  ],
+  "wrong_facts": [],
+  "evidence": [
+   {
+    "document": "computer_lab_rules",
+    "text": "A request for new software is made with form IT-4 and must be signed by a teacher."
+   },
+   {
+    "document": "computer_lab_rules",
+    "text": "The request is answered within five working days."
+   }
+  ]
+ }
+]

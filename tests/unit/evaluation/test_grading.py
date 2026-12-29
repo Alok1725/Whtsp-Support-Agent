@@ -1,11 +1,15 @@
 """Grading a reply by rules, with replies small enough to judge by hand."""
 
+import json
+
 import pytest
 
 from app.llm.base import Generation
 from app.rag.grounding import Verdict
 from app.services.replies import Answer, Failure, Reply
-from evaluation.grading import AnswerQuestion, grade, normalise, outcome_of
+from evaluation.grading import (
+    ANSWER_QUESTIONS_FILE, AnswerQuestion, grade, load_answer_questions, normalise, outcome_of,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -85,3 +89,30 @@ def test_facts_match_whole_words(fact, text, found) -> None:
 
 def test_the_source_line_is_not_part_of_the_answer() -> None:
     assert grade(question(facts=("forms",), wrong=()), answered("Yes.")).grade == "wrong"
+
+
+@pytest.mark.parametrize("words, digits", [
+    ("thirty days in advance", "30 days in advance"), ("fifteen minutes", "15 minutes"),
+    ("twenty-four hours", "24 hours"), ("Twenty four hours", "24 hours"), ("sixty percent", "60 percent"),
+    ("ninety-nine", "99"), ("one of them", "1 of them"),
+    # Not one number: "at twenty, two of them" and numbers inside other words.
+    ("twenty, two of them", "20, 2 of them"), ("often attend", "often attend"),
+])
+def test_number_words_are_written_as_digits(words, digits) -> None:
+    """Up to 12 in 4.1. "thirty days" was then graded as missing "30 days" (4.2b)."""
+    assert normalise(words) == digits
+
+
+def test_saved_grades_still_fit_the_grader() -> None:
+    """A changed grader must not leave old grades behind."""
+    from evaluation.grading import IMPROVEMENT_QUESTIONS_FILE
+    questions = {q.id: q for q in load_answer_questions() + load_answer_questions(IMPROVEMENT_QUESTIONS_FILE)}
+    checked = 0
+    for path in sorted((ANSWER_QUESTIONS_FILE.parent / "results").glob("answers-*.json")):
+        for row in json.loads(path.read_text(encoding="utf-8"))["results"]:
+            if row["outcome"] == "answer":
+                said = Reply("", answer=Answer(Verdict("supported", text=row["reply"]), [], [], ""))
+                graded = grade(questions[row["id"]], said)
+                assert (graded.grade, graded.found) == (row["grade"], row["facts_found"]), (path.name, row["id"])
+                checked += 1
+    assert checked > 200

@@ -6,7 +6,7 @@
     python -m evaluation.judge test --run 2     # again: does it say the same?
 
 The judge is another model from another company than the bot's, with its own key
-and quota (GROQ_API_KEY). The bot never calls it. It reads saved replies: no
+and quota (GROQ_API_KEY; others with --judge). The bot never calls it. It reads saved replies: no
 search, embeddings or database. A stopped run continues where it was.
 """
 
@@ -18,12 +18,12 @@ import json
 import sys
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 import httpx2
-from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from app.core.config import Settings
 from app.rag.documents import load_documents
@@ -35,15 +35,57 @@ from evaluation.judging import (
 )
 from scripts.ingest import DOCUMENTS
 
-API = "https://api.groq.com/openai/v1/chat/completions"
-MODEL = "openai/gpt-oss-120b"
-EFFORT = "medium"
-MAX_TOKENS = 2000  # Reasoning and verdict.
-TOKENS_PER_MINUTE = 8000  # Groq's documented limits, with 10 requests a minute.
-SECONDS_PER_CALL = 6.0
-TIMEOUT_SECONDS = 60.0
+TIMEOUT_SECONDS = 90.0
 ATTEMPTS = 3
 LONGEST_WAIT = 90.0  # Asked to wait longer: the daily quota is used up.
+MOST_FAILURES = 3
+
+
+@dataclass(frozen=True)
+class Provider:
+    name: str
+    url: str
+    model: str
+    key: str  # The name of the setting.
+    effort: str
+    options: dict[str, Any]  # Fields that only this provider has. The limit includes reasoning.
+    parallel: int = 1
+    tokens_per_minute: int = 0  # 0: no known limit, no pauses.
+    seconds_per_call: float = 6.0
+    decides: bool = False  # Passed the test of 4.2. The others only point at replies for a person.
+
+
+GROQ = Provider(
+    "groq",
+    "https://api.groq.com/openai/v1/chat/completions",
+    "openai/gpt-oss-120b",
+    "groq_api_key",
+    "medium",
+    {"max_completion_tokens": 2000, "include_reasoning": False},
+    tokens_per_minute=8000,  # Documented, with 10 requests a minute and 100 a day.
+    decides=True,
+)
+# Its limits are not published. Four calls at once worked.
+NVIDIA = Provider(
+    "nvidia",
+    "https://integrate.api.nvidia.com/v1/chat/completions",
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "nvidia_api_key",
+    "high",
+    {"max_tokens": 6000, "stream": False},
+    parallel=4,
+)
+# The same model as at Groq. 10,000 "neurons" a day are free, about 170 verdicts.
+CLOUDFLARE = Provider(
+    "cloudflare",
+    "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions",
+    "@cf/openai/gpt-oss-120b",
+    "cloudflare_api_token",
+    "medium",
+    {"max_tokens": 2000, "stream": False},  # The default of 256 would cut the verdict off.
+    parallel=4,
+)
+PROVIDERS = {provider.name: provider for provider in (GROQ, NVIDIA, CLOUDFLARE)}
 
 INSTRUCTIONS = f"""\
 You check the replies of a college helpdesk bot. You are strict but fair.
@@ -96,9 +138,26 @@ class QuotaUsedUp(JudgeError):
 
 
 class JudgeSettings(Settings):
-    """The bot has no use for this key, so its own settings don't know it."""
+    """The bot has no use for these keys, so its own settings don't know them."""
 
     groq_api_key: SecretStr | None = None
+    nvidia_api_key: SecretStr | None = None
+    cloudflare_api_token: SecretStr | None = None
+    cloudflare_account_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+
+
+def ready(provider: Provider, settings: JudgeSettings | None = None) -> tuple[Provider, str]:
+    """The provider with its full address, and its key. Raises JudgeError if one is missing."""
+    settings = settings or JudgeSettings()
+    secret = getattr(settings, provider.key)
+    if not secret or not secret.get_secret_value().strip():
+        raise JudgeError(f"Set {provider.key.upper()} in .env first.")
+    if "{account}" in provider.url:
+        if not settings.cloudflare_account_id:
+            raise JudgeError("Set CLOUDFLARE_ACCOUNT_ID in .env first.")
+        url = provider.url.replace("{account}", settings.cloudflare_account_id)
+        provider = replace(provider, url=url)
+    return provider, secret.get_secret_value().strip()
 
 
 @dataclass(frozen=True)
@@ -121,16 +180,16 @@ def build_prompt(case: Case, texts: Mapping[str, str]) -> str:
     ])
 
 
-class Groq:
+class JudgeClient:
     def __init__(
         self,
         api_key: str,
-        model: str,
+        provider: Provider,
         *,
         transport: httpx2.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
-        self._model = model
+        self.provider = provider
         self.sleep = sleep
         self._http = httpx2.AsyncClient(
             timeout=TIMEOUT_SECONDS,
@@ -143,13 +202,12 @@ class Groq:
 
     async def judge(self, prompt: str) -> Judged:
         body = {
-            "model": self._model,
+            "model": self.provider.model,
             # Groq advises against system prompts for reasoning models.
             "messages": [{"role": "user", "content": prompt}],
-            "reasoning_effort": EFFORT,
-            "include_reasoning": False,
-            "max_completion_tokens": MAX_TOKENS,
+            "reasoning_effort": self.provider.effort,
             "temperature": 0,
+            **self.provider.options,
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {"name": "verdict", "strict": True, "schema": SCHEMA},
@@ -160,7 +218,7 @@ class Groq:
             if attempt and problem != "HTTP 429":
                 await self.sleep(2.0**attempt)
             try:
-                response = await self._http.post(API, json=body)
+                response = await self._http.post(self.provider.url, json=body)
             except httpx2.RequestError as error:
                 problem = type(error).__name__
                 continue
@@ -170,7 +228,7 @@ class Groq:
             if response.status_code == 429:
                 wait = _seconds(response.headers.get("retry-after"))
                 if wait > LONGEST_WAIT:
-                    raise QuotaUsedUp(f"Groq's quota is used up. Try again in {wait / 60:.0f} minutes.")
+                    raise QuotaUsedUp(f"The judge's quota is used up. Try again in {wait / 60:.0f} minutes.")
                 await self.sleep(wait)
             elif response.status_code < 500:
                 break  # Asking again would not help.
@@ -194,41 +252,59 @@ def _read(response: httpx2.Response) -> Judged:
 
 
 async def judge_cases(
-    groq: Groq,
+    client: JudgeClient,
     cases: Sequence[Case],
     texts: Mapping[str, str],
     path: Path,
     setup: dict[str, Any],
-    *,
-    pace: int = TOKENS_PER_MINUTE,
 ) -> list[dict[str, Any]]:
-    """One row per case. Stops early if the quota is used up. `pace` 0 means no pauses."""
+    """One row per case, saved at once. Stops early if the quota is used up.
+
+    A failed case stays open for the next run; repeated failures end this one.
+    """
     rows: dict[str, dict[str, Any]] = {}
     if path.exists():
         saved = json.loads(path.read_text(encoding="utf-8"))
         if saved["setup"] != setup:
             raise OtherExperiment(f"{path.name} belongs to another setup: {saved['setup']}")
         rows = {row["id"]: row for row in saved["results"]}
+    waiting = [case for case in cases if case.id not in rows]
+    others = rows.keys() - {case.id for case in cases}
+    order = {name: place for place, name in enumerate([*sorted(others), *(c.id for c in cases)])}
+    failures: list[JudgeError] = []
 
-    for case in cases:
-        if case.id in rows:
-            continue
-        started = time.perf_counter()
-        try:
-            judged = await groq.judge(build_prompt(case, texts))
-        except QuotaUsedUp as error:
-            print(error, file=sys.stderr)
-            break
-        rows[case.id] = {"id": case.id, "question": case.question.id, "reply": case.reply,
-                         **judged.verdict, "tokens": judged.tokens}
-        path.parent.mkdir(parents=True, exist_ok=True)
-        content = {"setup": setup, "results": list(rows.values())}
-        text = json.dumps(content, indent=1, ensure_ascii=False) + "\n"
-        path.write_text(text, encoding="utf-8", newline="\n")
-        if pace:
-            pause = max(SECONDS_PER_CALL, 60 * judged.tokens / pace)
-            await groq.sleep(max(0.0, pause - (time.perf_counter() - started)))
-    return list(rows.values())
+    def finished() -> list[dict[str, Any]]:
+        return sorted(rows.values(), key=lambda row: order[row["id"]])
+
+    async def work() -> None:
+        """Takes the next case until none is left. `parallel` of these run at once."""
+        while waiting and len(failures) < MOST_FAILURES:
+            case = waiting.pop(0)
+            started = time.perf_counter()
+            try:
+                judged = await client.judge(build_prompt(case, texts))
+            except QuotaUsedUp as error:
+                print(error, file=sys.stderr)
+                waiting.clear()
+                return
+            except JudgeError as error:
+                print(f"{case.id}: {error}", file=sys.stderr)
+                failures.append(error)
+                continue
+            rows[case.id] = {"id": case.id, "question": case.question.id, "reply": case.reply,
+                             **judged.verdict, "tokens": judged.tokens}
+            path.parent.mkdir(parents=True, exist_ok=True)
+            content = {"setup": setup, "results": finished()}
+            text = json.dumps(content, indent=1, ensure_ascii=False) + "\n"
+            path.write_text(text, encoding="utf-8", newline="\n")
+            if limit := client.provider.tokens_per_minute:
+                pause = max(client.provider.seconds_per_call, 60 * judged.tokens / limit)
+                await client.sleep(max(0.0, pause - (time.perf_counter() - started)))
+
+    await asyncio.gather(*(work() for _ in range(client.provider.parallel)))
+    if len(failures) >= MOST_FAILURES:
+        raise failures[-1]
+    return finished()
 
 
 def passes(result: Agreement) -> bool:
@@ -288,32 +364,42 @@ def _hash(text: str | bytes) -> str:
     return hashlib.sha256(text.encode() if isinstance(text, str) else text).hexdigest()[:12]
 
 
-async def main(half: str, run: int) -> int:
+def make_setup(provider: Provider) -> dict[str, Any]:
+    """What a verdict depends on, besides the reply."""
+    return {
+        "model": provider.model,
+        "reasoning_effort": provider.effort,
+        "prompt": _hash(INSTRUCTIONS),
+        "documents": _hash("\n".join(document.text for document in load_documents(DOCUMENTS))),
+    }
+
+
+def result_file(provider: Provider, part: str, run: int) -> Path:
+    name = "" if provider.name == "groq" else f"{provider.name}-"  # Groq came first.
+    return RESULTS / f"judge-{name}{part}-{run}.json"
+
+
+async def main(half: str, run: int, provider: Provider) -> int:
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
-    key = JudgeSettings().groq_api_key
-    if key is None or not key.get_secret_value().strip():
-        print("Set GROQ_API_KEY in .env first.", file=sys.stderr)
+    try:
+        provider, key = ready(provider)
+    except JudgeError as error:
+        print(error, file=sys.stderr)
         return 1
     everything = load_cases()
     cases = [case for case in everything if case.half == half]
-    documents = load_documents(DOCUMENTS)
-    setup = {
-        "model": MODEL,
-        "reasoning_effort": EFFORT,
-        "prompt": _hash(INSTRUCTIONS),
-        "replies": _hash(REPLIES_FILE.read_bytes()),
-        "documents": _hash("\n".join(document.text for document in documents)),
-    }
-    path = RESULTS / f"judge-{half}-{run}.json"
-    groq = Groq(key.get_secret_value().strip(), MODEL)
+    setup = make_setup(provider) | {"replies": _hash(REPLIES_FILE.read_bytes())}
+    path = result_file(provider, half, run)
+    client = JudgeClient(key, provider)
     try:
         person = load_grades(GRADES_FILE, [case for case in everything if case.half != "rest"])
-        rows = await judge_cases(groq, cases, passage_texts(documents), path, setup)
+        texts = passage_texts(load_documents(DOCUMENTS))
+        rows = await judge_cases(client, cases, texts, path, setup)
     except (NotFinished, OtherExperiment, JudgeError) as error:
         print(error, file=sys.stderr)
         return 1
     finally:
-        await groq.close()
+        await client.close()
     print(f"{path.name}: {len(rows)} of {len(cases)} replies\n")
     if rows and half != "rest":
         print(report(cases, person, rows), end="\n\n")
@@ -325,5 +411,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Judge the bot's replies with an LLM.")
     parser.add_argument("half", choices=["tune", "test", "rest"])
     parser.add_argument("--run", type=int, default=1, help="a number for repeated runs")
+    parser.add_argument("--judge", choices=list(PROVIDERS), default="groq")
     arguments = parser.parse_args()
-    sys.exit(asyncio.run(main(arguments.half, arguments.run)))
+    sys.exit(asyncio.run(main(arguments.half, arguments.run, PROVIDERS[arguments.judge])))

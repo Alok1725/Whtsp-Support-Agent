@@ -127,10 +127,11 @@ async def test_without_documents_nothing_can_be_found(sessions) -> None:
 
 async def test_a_follow_up_is_also_searched_with_the_earlier_questions(sessions) -> None:
     texts = {"gates": "hostel gates close ten", "sunday": "sunday mess lunch", "fees": "fees july",
-             "library": "library books", "sport": "sport hall"}
+             "library": "library books", "sport": "sport hall", "bus": "bus pass"}
     await ingest(sessions, FakeLLM(), [SourceDocument(key, key, text) for key, text in texts.items()])
     retriever = Retriever(sessions, FakeLLM())
-    assert len(await retriever.find("sunday?")) == 3
+    assert len(await retriever.find("sunday?")) == 5
+    assert len(await Retriever(sessions, FakeLLM(), top_k=3).find("sunday?")) == 3
     found = [passage.source_key for passage in await retriever.find("sunday?", ["When do the hostel gates close?"])]
     assert found[0] == "sunday" and "gates" in found  # The question alone still counts after a change of topic.
     assert len(found) == len(set(found)) <= 4

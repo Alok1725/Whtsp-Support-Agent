@@ -2,6 +2,8 @@
 
     python -m evaluation.answers              # development half, first run
     python -m evaluation.answers --run 2      # again: the model doesn't always say the same
+    python -m evaluation.answers --questions practice --prompt ab   # compare prompts (4.2b)
+    python -m evaluation.answers --questions check --passages 5     # five instead of three (4.2b)
 
 Sends no messages and creates no cases. Costs one embedding and one or two chat calls
 per question. Every reply is saved at once, so a stopped run continues where it was,
@@ -26,16 +28,19 @@ from app.core.config import Settings
 from app.database.engine import create_database_engine
 from app.main import create_llm
 from app.rag.documents import load_documents
+from app.rag.prompt import SYSTEM_INSTRUCTION
 from app.rag.retrieval import TOP_K, Passage, Retriever
 from app.services.replies import Reply, Responder
 from app.workflow.graph import PassageFinder, Workflow
 from evaluation.grading import (
     ANSWER_QUESTIONS_FILE,
+    IMPROVEMENT_QUESTIONS_FILE,
     AnswerQuestion,
     grade,
     load_answer_questions,
 )
 from evaluation.metrics import evidence_ranks
+from evaluation.prompts import VERSIONS, WithInstruction
 from evaluation.retrieval import NotIngested, check_documents
 from scripts.ingest import DOCUMENTS
 
@@ -199,7 +204,19 @@ def differences(first: Sequence[Row], second: Sequence[Row]) -> list[str]:
     ]
 
 
-async def main(split: str, number: int) -> int:
+def prompt_label(instruction: str) -> str:
+    return hashlib.sha256(instruction.encode()).hexdigest()[:12]
+
+
+def file_name(split: str, number: int, prompt: str | None, passages: int = 3) -> str:
+    """`prompt` is None for the bot's own. Results with three passages came first."""
+    version = ("" if prompt is None else f"-prompt-{prompt}") + ("" if passages == 3 else f"-top{passages}")
+    return f"answers-vector-{split}{version}-{number}.json"
+
+
+async def main(
+    split: str, number: int, prompt: str | None = None, passages: int = TOP_K
+) -> int:
     settings = Settings()
     llm = create_llm(settings)
     if llm is None or settings.database_url is None:
@@ -207,20 +224,24 @@ async def main(split: str, number: int) -> int:
         return 1
     engine = create_database_engine(settings.database_url)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
-    questions = [question for question in load_answer_questions() if question.split == split]
+    file = ANSWER_QUESTIONS_FILE if split in ("dev", "test") else IMPROVEMENT_QUESTIONS_FILE
+    questions = [question for question in load_answer_questions(file) if question.split == split]
+    instruction = SYSTEM_INSTRUCTION if prompt is None else VERSIONS[prompt]
     setup = {
         "search": "vector",
-        "top_k": TOP_K,
+        "top_k": passages,
         "split": split,
         "chat_model": llm.chat_model,
         "embedding_model": llm.embedding_model,
-        "questions": hashlib.sha256(ANSWER_QUESTIONS_FILE.read_bytes()).hexdigest()[:12],
+        "questions": hashlib.sha256(file.read_bytes()).hexdigest()[:12],
+        "prompt": prompt_label(instruction),
     }
-    timed = TimedRetriever(Retriever(sessions, llm))
-    path = RESULTS / f"answers-vector-{split}-{number}.json"
+    timed = TimedRetriever(Retriever(sessions, llm, top_k=passages))
+    path = RESULTS / file_name(split, number, prompt, passages)
+    bot = Workflow(WithInstruction(llm, instruction), timed)
     try:
         await check_documents(sessions, llm, load_documents(DOCUMENTS))
-        rows = await run_questions(Workflow(llm, timed), questions, path, setup, timed=timed)
+        rows = await run_questions(bot, questions, path, setup, timed=timed)
     except (NotIngested, OtherExperiment) as error:
         print(error, file=sys.stderr)
         return 1
@@ -228,7 +249,7 @@ async def main(split: str, number: int) -> int:
         await llm.close()
         await engine.dispose()
     print(f"{path.name}: {len(rows)} of {len(questions)} questions\n\n{report(rows)}")
-    first = RESULTS / f"answers-vector-{split}-1.json"
+    first = RESULTS / file_name(split, 1, prompt, passages)
     if number > 1 and first.exists():
         before = json.loads(first.read_text(encoding="utf-8"))["results"]
         print(f"\nOther grade than in run 1: {differences(before, rows) or 'none'}")
@@ -239,5 +260,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Grade the bot's replies.")
     parser.add_argument("--run", type=int, default=1, help="a number for repeated runs")
     parser.add_argument("--final", action="store_true", help="the test half: only for Milestone 4.3")
+    parser.add_argument("--questions", choices=["dev", "practice", "check"], default="dev")
+    parser.add_argument("--prompt", choices=list(VERSIONS), help="instead of the bot's own")
+    parser.add_argument("--passages", type=int, default=TOP_K, help="given to the model")
     arguments = parser.parse_args()
-    sys.exit(asyncio.run(main("test" if arguments.final else "dev", arguments.run)))
+    sys.exit(asyncio.run(main(
+        "test" if arguments.final else arguments.questions,
+        arguments.run, arguments.prompt, arguments.passages,
+    )))

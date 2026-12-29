@@ -16,11 +16,23 @@ _FILLER = re.compile(
     r"\b(there|sir|madam|bot|everyone|ok|okay|great|so|very|much|a lot|again|for|your|the|help)\b"
 )
 
-_PERSON = r"(human|person|agent|someone|somebody|representative|operator)"
+_PERSON = (
+    r"(an? |the )?(real |live |actual )?"
+    r"(human|person|agent|someone|somebody|representative|operator|staff member|member of (the )?staff|staff)"
+)
+_CONTACT = r"(call|phone|ring|contact)"
 _HUMAN_REQUEST = re.compile(
-    rf"\b(talk|speak|chat|connect me|transfer me) (to|with) (an? |the )?(real |live |actual )?{_PERSON}\b"
-    r"|\b(want|need) an? (human|agent|real person)$"
+    rf"\b(talk|speak|chat|connect me|transfer me) (to|with) {_PERSON}\b"
+    r"|\b(want|need) an? (human|agent|real person|staff member)$"
     r"|^(human|agent|real person)( please)?$"
+    rf"|\b{_CONTACT} me back\b"
+    # "Can someone from the office phone me?", but not "Will the library call me when ...?"
+    rf"|\b(can|could|will|would|want|need|ask) {_PERSON}( from( \w+){{1,3}})?( to| please)* {_CONTACT} me\b"
+)
+# Removed before looking for a request: "I don't want to talk to a human".
+_DECLINED = re.compile(
+    rf"\b(don t|dont|do not|no need)( want| need| have)?( to)? "
+    rf"((talk|speak|chat|connect me|transfer me) (to|with) {_PERSON}|{_PERSON}|{_CONTACT} me( back)?)\b"
 )
 
 _YES = re.compile(r"(yes|yeah|yep|yup|sure|haan)( (please|sure|do|sir|madam))*")
@@ -33,7 +45,7 @@ def accepts_offer(text: str) -> bool:
 
 def classify(text: str) -> Intent:
     words = " ".join(re.findall(r"\w+", text.lower()))
-    if _HUMAN_REQUEST.search(words):
+    if _HUMAN_REQUEST.search(_DECLINED.sub(" ", words)):
         return "human_request"
     core = " ".join(_FILLER.sub(" ", words).split())
     for pattern, intent in ((_GREETING, "greeting"), (_THANKS, "thanks")):

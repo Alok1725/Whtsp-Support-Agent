@@ -18,7 +18,8 @@ from app.llm.base import LanguageModel
 
 logger = logging.getLogger(__name__)
 
-TOP_K = 3
+# Measured in 4.2b: with three, the needed passage was sometimes in fourth place.
+TOP_K = 5
 # With earlier questions there are two searches. Measured in 2.4: the new question alone
 # misses follow-ups ("And on Sunday?"); joined with earlier ones it misses changes of
 # topic. The best two of each found all of both.
@@ -55,14 +56,17 @@ async def search(
 
 
 class Retriever:
-    def __init__(self, sessions: async_sessionmaker[AsyncSession], llm: LanguageModel) -> None:
+    def __init__(
+        self, sessions: async_sessionmaker[AsyncSession], llm: LanguageModel, *, top_k: int = TOP_K
+    ) -> None:
         self._sessions = sessions
         self._llm = llm
+        self._top_k = top_k
 
     async def find(self, question: str, earlier: Sequence[str] = ()) -> list[Passage]:
         """Raises LLMError or KnowledgeBaseEmpty."""
         texts = [question, " ".join([*earlier, question])] if earlier else [question]
-        limit = TOP_K_EACH if earlier else TOP_K
+        limit = TOP_K_EACH if earlier else self._top_k
         # Before opening a session: this call is slow and needs no connection.
         started = time.perf_counter()
         vectors = await self._llm.embed_queries(texts)

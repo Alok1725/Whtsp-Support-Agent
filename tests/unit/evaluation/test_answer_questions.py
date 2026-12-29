@@ -9,7 +9,7 @@ from app.llm.base import Generation
 from app.rag.documents import load_documents, split_text
 from app.rag.grounding import Verdict
 from app.services.replies import Answer, Reply
-from evaluation.grading import grade, load_answer_questions, matches
+from evaluation.grading import IMPROVEMENT_QUESTIONS_FILE, grade, load_answer_questions, matches
 from evaluation.metrics import normalise as squeeze
 from evaluation.questions import load_questions
 from phase0.chunking_experiment import CASES
@@ -19,6 +19,7 @@ from scripts.ingest import DOCUMENTS
 pytestmark = pytest.mark.unit
 
 QUESTIONS = load_answer_questions()
+NEW = load_answer_questions(IMPROVEMENT_QUESTIONS_FILE)  # 4.2b
 TEXTS = {document.source_key: document.text for document in load_documents(DOCUMENTS)}
 EVERYTHING = "\n".join(TEXTS.values())
 
@@ -36,7 +37,16 @@ def test_the_questions_are_new() -> None:
     assert len(set(texts)) == len(texts) == len({q.id for q in QUESTIONS}) and not set(texts) & used
 
 
-@pytest.mark.parametrize("q", QUESTIONS, ids=lambda q: q.id)
+def test_the_new_questions_are_new_and_evenly_split() -> None:
+    assert Counter((q.type, q.split) for q in NEW) == {
+        (kind, split): 6 for kind in ("condition", "several_parts") for split in ("practice", "check")}
+    texts, ids = [{getattr(q, name) for q in NEW} for name in ("question", "id")]
+    assert len(texts) == len(ids) == 24
+    assert not texts & ({q.question for q in QUESTIONS} | {q.question for q in load_questions()})
+    assert not ids & {q.id for q in QUESTIONS}
+
+
+@pytest.mark.parametrize("q", QUESTIONS + NEW, ids=lambda q: q.id)
 def test_the_label_is_consistent(q) -> None:
     assert set(q.behaviour) <= {"answer", "refuse", "human"} and q.behaviour
     if "answer" not in q.behaviour:
@@ -53,7 +63,7 @@ def test_the_label_is_consistent(q) -> None:
     assert [fact for fact in q.facts if not matches(fact, evidence)] == []
 
 
-@pytest.mark.parametrize("q", [q for q in QUESTIONS if q.evidence], ids=lambda q: q.id)
+@pytest.mark.parametrize("q", [q for q in QUESTIONS + NEW if q.evidence], ids=lambda q: q.id)
 def test_the_evidence_is_in_one_chunk_of_the_named_document(q) -> None:
     for document, text in q.evidence:
         assert squeeze(EVERYTHING).count(squeeze(text)) == 1

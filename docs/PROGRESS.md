@@ -1,6 +1,6 @@
 # Progress Tracker
 
-_Last updated: 2026-12-28_
+_Last updated: 2026-12-29_
 
 ## Completed milestones
 
@@ -28,14 +28,30 @@ _Last updated: 2026-12-28_
 | 3.3 Hybrid search and decision (**completes Phase 3**) | 2026-12-28 | `app/rag/fusion.py` (weighted RRF), `--search hybrid`. Not better on the held-back questions, so **the bot keeps vector search** |
 | 4.1 Answer evaluation | 2026-12-28 | 80 manually checked questions, rule-based grading, `python -m evaluation.answers`. The bot: 38 of 40 on the development half, in both runs |
 | 4.2 LLM judge, checked against a person | 2026-12-28 | `evaluation/judge.py` (Groq, `openai/gpt-oss-120b`), `evaluation/human.py`, 40 replies graded by a person, half of them broken on purpose. Judge on the test half: 10 of 10 bad replies caught, 1 false alarm |
+| 4.2b Improvement before the comparison | 2026-12-29 | **The bot gives the model five passages instead of three.** `evaluation/compare.py`, 24 new questions, two more judge providers, a person's review of flagged replies. Two prompt changes measured and not used. More ways to ask for a person are recognised |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 4, evaluation.** 4.1 and 4.2 are complete. Next: 4.3, the comparison of vector, keyword and hybrid search by final answers.
+**Phase 4, evaluation.** 4.1, 4.2 and 4.2b are complete. Next: 4.3, the comparison of vector, keyword and hybrid search by final answers.
 
-The bot's replies, development half (40 questions, two runs, 2026-12-28; the same in both runs unless stated):
+Three passages against five (4.2b), 64 questions, two runs each. "Wrong" means: rejected by the rules, or flagged by the judge and confirmed by a person, or marked by the person among the unflagged ones:
+
+| | 3 passages | 5 passages |
+|---|---|---|
+| **Something wrong** | 10 of 128 | **6 of 128** |
+| 12 practice questions (run 1, run 2) | 2, 1 | 0, 1 |
+| 12 check questions | 2, 2 | 0, 0 |
+| 40 development questions | 2, 1 | 2, 3 |
+| Correct by the rules, development half | 38, 38 | 38, 39 |
+| False answers / false refusals | 0 / 2 | 0 / 0 |
+| Tokens per reply | 636 | 888 (+40%) |
+| Time per reply | median 1.6 s, 8 of 126 over 20 s | median 3.9 s, 13 of 124 over 20 s (another time of day) |
+
+Rule fixed before measuring: fewer wrong replies, no false answers, no more false refusals, at least 38 of 40 development questions correct in both runs, at most 60% more tokens. **Met, but close:** 10 against 7 as first graded by the person, 10 against 8 and then 6 after their corrections (one before, two after seeing the result). On the development questions alone, five passages are not better.
+
+The bot's replies with three passages, development half (4.1; 40 questions, two runs, 2026-12-28; the same in both runs unless stated):
 
 | Measure | Result |
 |---|---|
@@ -199,23 +215,38 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-28 | `python -m evaluation.judge`, 58 replies, the test half twice | Test half: 10 of 10 bad replies caught, 1 false alarm, kappa 0.90, the same verdicts in both runs |
 | 2026-12-28 | Twenty-three faults put into the judge, the grading and the report on purpose | 21 caught. Two mix-ups in the report were missed; tests strengthened, now caught |
 | 2026-12-28 | `python -m pytest -q` | 970 passed, 5 deselected |
+| 2026-12-28 | Four prompts on 12 practice questions with real Gemini | All 12 of 12 by the rules. Prompt not changed |
+| 2026-12-29 | The same replies judged at Cloudflare | Flagged: old prompt 2 and 1 of 12 (two runs), A 0, B 1, A and B together 0. A names the limit of two dream companies that the old prompt drops |
+| 2026-12-28 | Three passages, 12 check questions, two runs | 10 of 12 in both; both failures had their evidence in fourth place |
+| 2026-12-28, 29 | Five passages, 64 questions, two runs | Table above |
+| 2026-12-29 | Grader: "thirty days" was not recognised as 30 | Number words up to ninety-nine added; exactly one of 239 saved grades changed |
+| 2026-12-29 | Two more judges on the 20 test replies of 4.2 | Nemotron at NVIDIA: 10 of 10 caught, 2 false alarms, second run 1. `gpt-oss-120b` at Cloudflare: 10 of 10 caught, 2 false alarms. Neither passed the rule (at most 1), so neither decides alone |
+| 2026-12-29 | `python -m evaluation.compare judge --judge cloudflare` | 145 replies judged in one run |
+| 2026-12-29 | A person graded 16 replies without knowing which were flagged | 5 of 6 flagged replies confirmed (one of them after a correction); of 10 others, 2 marked wrong at first and corrected later |
+| 2026-12-29 | Real workflow with five passages, 2 questions that had failed before | Bus pass and certificate, prerequisite of EC-302: both right |
+| 2026-12-29 | Thirty-three faults put into the comparison, judge, grader, intents and saved grades on purpose | 31 caught. Two were missed (two replies to one question sharing a verdict, a wrong model name); tests added, now caught |
+| 2026-12-29 | `python -m pytest -q` | 1,094 passed, 7 deselected |
 
 ## Known issues
 
 - **WhatsApp replies are not delivered:** Meta requires business verification with business documents before the account may send (error 131031). Receiving works. Telegram is used for real replies instead.
 - Telegram messages are answered one at a time, about 2 s each, so a slow answer delays the next user.
 - Anyone who finds the Telegram bot can use it, and so spend the daily LLM quota. Rate limiting is planned for Phase 5.
-- A broad question gets an incomplete answer (K = 3). Since 2.2 the reply says that it may be incomplete, but not what is missing, and only if the model notices.
+- A broad question can get an incomplete answer: the model sees at most five passages. Since 2.2 the reply says that it may be incomplete, but not what is missing, and only if the model notices.
 - The model doesn't always respect "at most three sentences". Only the limit of 800 output tokens is enforced. Since 2.2 a cut-off answer is invalid JSON and is rejected.
 - ~~Citations are not checked and sometimes missing.~~ **Resolved in 2.2:** without a verified quote, no answer is sent.
 - The answer check compares words and numbers, not meaning: a wrong conclusion from a real quote passes. Seen in 4.1: "the gates close at 10 PM, so you cannot come back at 11:30 PM", although late entry with a signature is possible. The judge of 4.2 finds it, but only in the evaluation. Calculated numbers are refused.
 - The LLM judge was checked with only 20 test replies and one person: 10 of 10 has a 95% interval of about 72-100%. Which of the three criteria is violated is less reliable than whether something is wrong (kappa 0.57 to 0.83).
+- With five passages the bot can mix up similar courses in vague questions: "Course EC-301 carries 1 credit" (that is EC-311; EC-301 has 4). Seen in 2 of 128 replies (4.2b).
+- The bot can drop a condition: "except for a dream company" without the limit of two (4.2b, person and judge). Prompt A of 4.2b repaired this one question; to be tested on new questions before it is used.
+- Follow-up questions keep two searches with two passages each. More passages were not measured for them.
+- The judge that passed (Groq) did so at the limit of the rule, and all judges waver on vague questions such as "How much is the fee?". Groq's free quota is 100 calls a day.
 - Staff are not notified of new cases; they must open the list.
-- "I don't want to talk to a human" is taken for a request and opens a case, and "Can a staff member call me back?" is not recognised as one (4.1).
+- ~~"I don't want to talk to a human" opens a case, and "Can a staff member call me back?" is not recognised (4.1).~~ **Resolved in 4.2b.** "I feel stressed and want to talk to someone in private" still counts as a request for staff.
 - With several parts in a question, the model sometimes uses only part of the evidence it has. It then says that the answer may be incomplete (4.1).
 - Staff share one key, and wrong attempts are not limited (Phase 5).
 - Users who misuse the escalation are not detected. Possible: a limit of cases per day, or muting by staff. To be decided.
-- **About 1 in 13 replies takes over 30 s** (4.1: 6 of 78, 32-34 s; the search took under 0.7 s, the rest is the Gemini call). To be repaired later. Earlier observations: some answers are slow (2 of 13 took 4.9 and 6.5 s). Measured in 2.2: the time is spent in the Gemini chat call (4.5 and 5.7 s), not in the search (under 30 ms). In the 2.4 phone test two calls took 32 and 33 s. Memory is not the cause: another question with as much context took 0.6 s. A timeout (20 s) is not retried, so the SDK probably repeated the request after a temporary error, but attempts are not logged. Needed: log each attempt and limit the total time. On Telegram such a call also delays every other user.
+- **About 1 in 10 replies takes over 30 s** (4.2b: 9 of 76 on the development questions, up to 45 s; 4.1: 6 of 78, 32-34 s; the search took under 0.7 s, the rest is the Gemini call). To be repaired later. Earlier observations: some answers are slow (2 of 13 took 4.9 and 6.5 s). Measured in 2.2: the time is spent in the Gemini chat call (4.5 and 5.7 s), not in the search (under 30 ms). In the 2.4 phone test two calls took 32 and 33 s. Memory is not the cause: another question with as much context took 0.6 s. A timeout (20 s) is not retried, so the SDK probably repeated the request after a temporary error, but attempts are not logged. Needed: log each attempt and limit the total time. On Telegram such a call also delays every other user.
 - Intents are recognised by English rules. Everything else counts as a question.
 - Not yet seen with the real Meta: duplicate or out-of-order deliveries. Tests cover both.
 - Meta's temporary access token expires within hours. Longer use needs a system user token.
@@ -226,12 +257,12 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - A question with context embeds two texts, so 500 questions use the whole daily embedding quota.
 - Gemini free-tier quota is tight. Mitigations are recorded in ADR-002 and the decision table below.
 - Free-tier limits (AI Studio, 2026-12-21): Flash-Lite 15 RPM / 250K TPM / **500 RPD**; Embedding 2: 100 RPM / 30K TPM / 1K RPD. Phase 4 must budget chat calls.
-- Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. Baseline in 3.1: look-alikes 3 of 4 in the top 3. In 3.2 full-text search found all 4, including the miss (EC-302). Hybrid search repairs it too, but loses other questions (3.3), so **the bot still answers "not found" for EC-302's prerequisite**. (3.1 blamed that miss on a lost chunk heading; in fact a chunk with heading and prerequisite existed, ranked 5th.)
+- Embeddings rate CS-301 vs CS-302 at 0.985 cosine (near-duplicate). Hypothesis: keyword search fixes this. Baseline in 3.1: look-alikes 3 of 4 in the top 3. In 3.2 full-text search found all 4, including the miss (EC-302). Hybrid search repairs it too, but loses other questions (3.3), so it isn't used. **Resolved in 4.2b** for EC-302's prerequisite: with five passages the bot answers it. (3.1 blamed that miss on a lost chunk heading; in fact a chunk with heading and prerequisite existed, ranked 5th.)
 - Full-text ranking (`ts_rank`) ignores how rare a word is: "Who may use L-204?" is dominated by "may" and "use", and the right chunk is 9th.
 - Full-text search knows no typing errors or synonyms, and only English.
 - ~~Does a multi-text embedding call count as 1 request or N?~~ **Resolved 2026-12-25: per text** (the dashboard showed 10 after 8 + 2 texts). 1,000 RPD = 1,000 texts a day.
 - Fixed-size chunks can lose their heading: `course_catalogue#1` states a prerequisite without naming the course, and the model cited it. Studied in 0.4. 1.4 kept the same chunks so that its results could be compared; to be reconsidered with measurements in Phase 3 and 4.
-- Questions whose evidence is spread over documents are abstained on or answered incompletely (evidence ranked 5th and 12th with K = 3). Hybrid search didn't repair this (3.3).
+- Questions whose evidence is spread over documents can be answered incompletely: the transfer certificate question misses the library's part with three and with five passages.
 - The held-back retrieval questions have been used. The next decision about the search needs new, harder ones: vector search was already perfect on them, so they could show no gain.
 - The retrieval questions and the documents have the same author, contain no typing errors and no follow-ups, and are few. They show kinds of failure, not small improvements.
 - Out-of-scope questions still score high (0.643, against 0.720 for a correct chunk), so a similarity threshold is unreliable for abstention. Confirmed in 3.1: a limit that refuses all 3 unanswerable questions also refuses 8 of 19 answerable ones.
@@ -252,7 +283,8 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | `thinking_level="low"`, `store=False` | Keep hidden billed tokens low; don't retain conversations at the provider |
 | `.gitattributes` with LF line endings | Prevents CRLF breaking shell scripts in Linux containers |
 | `gemini-embedding-2` at 768 dimensions | About 0.2 MTEB points below 1536; a quarter of 3072's storage; within pgvector's index dimension limit |
-| Chunks of 80 words with 20 overlap, K = 3 | 8/8 hit@3 on a small labelled set, with half the text of 200/40. To be re-tested in Phase 4. |
+| Chunks of 80 words with 20 overlap | 8/8 hit@3 on a small labelled set, with half the text of 200/40 |
+| Five passages instead of three | See ADR-020 in DECISIONS.md |
 | Embedding cache keyed by hash(model, dims, text) | 1K requests/day quota; keeps incompatible vector spaces from mixing |
 | App factory, `pydantic-settings`, standard-library JSON logging, Uvicorn access log off | See ADR-005 in DECISIONS.md |
 | pgvector inside PostgreSQL, async SQLAlchemy, Alembic, no vector index yet | See ADR-006 in DECISIONS.md |

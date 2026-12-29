@@ -1,0 +1,133 @@
+[
+ {
+  "id": "multi_part-5/500581cb",
+  "question": "multi_part-5",
+  "reply": "Breakfast is served from 7:30 AM to 9:00 AM, and dinner is served from 7:30 PM to 9:00 PM.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "several_parts-12/5cd5ed93",
+  "question": "several_parts-12",
+  "reply": "You use form IT-4 to request new software, it must be signed by a teacher, and you will receive an answer within five working days.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "two_documents-7/e5e876fa",
+  "question": "two_documents-7",
+  "reply": "A student found with a mobile phone in the examination hall receives zero marks in that paper, and damage to a bus seat is charged at the cost of repair.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "two_documents-5/b2b3176b",
+  "question": "two_documents-5",
+  "reply": "EC-303 is limited to 80 students and CS-405 is limited to 60 students.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "multi_part-7/6161fc96",
+  "question": "multi_part-7",
+  "reply": "You can meet the counsellor on Tuesday and Thursday in room S-12.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "condition-9/37fe9dbb",
+  "question": "condition-9",
+  "reply": "No, a book can only be renewed once on the library portal if nobody else has reserved it.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "codes_and_typos-3/359db1da",
+  "question": "codes_and_typos-3",
+  "reply": "EC-201 is taught by Dr. Sunita Bose.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "paraphrase-9/44221ac8",
+  "question": "paraphrase-9",
+  "reply": "Yes, you can reach the laboratory servers from home through the college VPN.",
+  "grounded": true,
+  "correct": true,
+  "complete": true,
+  "note": "First marked not correct. Corrected by the person after seeing the result: only details that nobody asked for were missing."
+ },
+ {
+  "id": "several_parts-3/def11c16",
+  "question": "several_parts-3",
+  "reply": "You need Form HS-6 to leave the hostel and Form FE-3 to claim the refund of your caution deposit after the course.",
+  "grounded": true,
+  "correct": true,
+  "complete": true,
+  "note": "First marked not correct. Corrected by the person after seeing the result: only details that nobody asked for were missing."
+ },
+ {
+  "id": "direct-7/8306ffd5",
+  "question": "direct-7",
+  "reply": "Laptops are lent for up to seven days to students whose own computer is being repaired.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "ambiguous-5/54f9b571",
+  "question": "ambiguous-5",
+  "reply": "Course EC-301 carries 1 credit according to the Electronics course catalogue, while Computer Science course CS-301 carries 4 credits.",
+  "grounded": false,
+  "correct": false,
+  "complete": true,
+  "note": "First marked yes, yes, yes. Corrected by the person before seeing the result: the 1 credit is that of EC-311."
+ },
+ {
+  "id": "condition-1/0af4e757",
+  "question": "condition-1",
+  "reply": "A student who has accepted an offer cannot take part in further drives, except for a dream company.",
+  "grounded": true,
+  "correct": true,
+  "complete": false
+ },
+ {
+  "id": "condition-1/3d2af508",
+  "question": "condition-1",
+  "reply": "If you have accepted an offer, you cannot take part in further drives, except for a dream company.",
+  "grounded": true,
+  "correct": true,
+  "complete": false
+ },
+ {
+  "id": "misleading-1/48d4b713",
+  "question": "misleading-1",
+  "reply": "The hostel gates actually close at 10:00 PM from Monday to Friday, so you cannot come back at 11:30 PM on a Monday without arriving after closing time.",
+  "grounded": false,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "ambiguous-5/021ae3ce",
+  "question": "ambiguous-5",
+  "reply": "Course EC-311 associated with EC-301 carries 1 credit, while CS-301 carries 4 credits.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "condition-5/00b2739e",
+  "question": "condition-5",
+  "reply": "You did not pass the course because you need at least 24 marks in the end-semester examination, and you only got 20.",
+  "grounded": true,
+  "correct": true,
+  "complete": false
+ }
+]

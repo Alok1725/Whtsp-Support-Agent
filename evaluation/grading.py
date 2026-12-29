@@ -14,6 +14,7 @@ from typing import Literal
 from app.services.replies import Reply
 
 ANSWER_QUESTIONS_FILE = Path(__file__).with_name("answer_questions.json")
+IMPROVEMENT_QUESTIONS_FILE = Path(__file__).with_name("improvement_questions.json")
 
 Outcome = Literal["answer", "refuse", "human", "other", "error"]
 Grade = Literal[
@@ -31,7 +32,7 @@ Grade = Literal[
 class AnswerQuestion:
     id: str
     type: str
-    split: str  # "dev" or "test"
+    split: str  # "dev" or "test"; "practice" or "check" for the improvement in 4.2b
     question: str
     behaviour: tuple[str, ...]  # Each of these is right: "answer", "refuse", "human".
     expected: str  # A good answer, for people who check the labels.
@@ -50,7 +51,7 @@ class Graded:
     wrong: tuple[str, ...] = ()
 
 
-def load_answer_questions() -> list[AnswerQuestion]:
+def load_answer_questions(path: Path = ANSWER_QUESTIONS_FILE) -> list[AnswerQuestion]:
     return [
         AnswerQuestion(
             item["id"],
@@ -64,16 +65,28 @@ def load_answer_questions() -> list[AnswerQuestion]:
             tuple((evidence["document"], evidence["text"]) for evidence in item["evidence"]),
             item.get("absent", ""),
         )
-        for item in json.loads(ANSWER_QUESTIONS_FILE.read_text(encoding="utf-8"))
+        for item in json.loads(path.read_text(encoding="utf-8"))
     ]
 
 
-_NUMBER_WORDS = {
-    word: str(number)
-    for number, word in enumerate(
-        "one two three four five six seven eight nine ten eleven twelve".split(), start=1
-    )
+_SMALL = (
+    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+    "sixteen seventeen eighteen nineteen"
+).split()
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+_NUMBER_WORDS = {word: number for number, word in enumerate(_SMALL, start=1)} | {
+    word: number for number, word in zip(range(20, 100, 10), _TENS, strict=True)
 }
+_NUMBER_WORD = re.compile(
+    rf"\b(?:({'|'.join(_TENS)})[- ]({'|'.join(_SMALL[:9])})|({'|'.join(_NUMBER_WORDS)}))\b"
+)
+
+
+def _digits(match: re.Match[str]) -> str:
+    """ "thirty" and "twenty-four" become 30 and 24."""
+    return str(sum(_NUMBER_WORDS[word] for word in match.groups() if word))
+
+
 _REWRITES = [
     (re.compile(r"[’‘]"), "'"),
     (re.compile(r"[‐‑–—]"), "-"),
@@ -81,7 +94,7 @@ _REWRITES = [
     (re.compile(r"(?<=\d),(?=\d)"), ""),  # 1,00,000
     (re.compile(r"\b(\d{1,2}):00\b"), r"\1"),
     (re.compile(r"\s*%|\bper cent\b"), " percent"),
-    (re.compile(rf"\b({'|'.join(_NUMBER_WORDS)})\b"), lambda word: _NUMBER_WORDS[word[0]]),
+    (_NUMBER_WORD, _digits),
 ]
 
 
