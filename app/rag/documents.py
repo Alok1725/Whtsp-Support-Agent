@@ -8,6 +8,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.core.text import has_hidden_text, remove_invisible
+
 CHUNK_SIZE = 80  # words
 CHUNK_OVERLAP = 20  # words
 
@@ -29,7 +31,10 @@ def load_documents(folder: Path) -> list[SourceDocument]:
 
 def _parse(path: Path) -> SourceDocument:
     """A leading '# Heading' is the title; otherwise the file name is."""
-    text = path.read_text(encoding="utf-8").strip()
+    text = path.read_text(encoding="utf-8")
+    if has_hidden_text(text):  # The model would read what the person who checks it can't see.
+        raise ValueError(f"Document {path.name} contains hidden text. Remove it first.")
+    text = remove_invisible(text).strip()
     title = path.stem.replace("_", " ")
     if text.startswith("# "):
         heading, _, text = text.partition("\n")

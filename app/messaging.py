@@ -13,6 +13,8 @@ from uuid import uuid4
 
 from pydantic import BeforeValidator
 
+from app.core.text import remove_invisible
+
 logger = logging.getLogger(__name__)
 
 Channel = Literal["whatsapp", "telegram"]
@@ -23,9 +25,10 @@ MAX_RETRY_WAIT = 30.0
 
 
 def storable(value: Any) -> Any:
-    """Remove what PostgreSQL text cannot hold: NUL and lone surrogates."""
+    """Remove what PostgreSQL text cannot hold (NUL, lone surrogates) or nobody can see."""
     if isinstance(value, str):
-        return value.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
+        value = value.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
+        return remove_invisible(value)
     return value
 
 

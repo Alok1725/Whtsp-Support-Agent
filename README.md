@@ -23,7 +23,7 @@ graph LR
     respond -->|rejected twice| escalate
 ```
 
-The model returns quotes and an answer as JSON. `check` (`app/rag/grounding.py`) uses no LLM: every quote must be in the source it names, word for word (or cut by its border and complete in the overlapping next one), and every number in the answer must come from a quote or from the question. It cannot detect a wrong conclusion drawn from a real quote.
+The model returns quotes and an answer as JSON. `check` (`app/rag/grounding.py`) uses no LLM: every quote must be in the source it names, word for word (or cut by its border and complete in the overlapping next one), every number in the answer must come from a quote or from the question, every link or phone number from a quote, and every sentence must share words with the evidence. It cannot detect a wrong conclusion drawn from a real quote.
 
 If a step fails, the user is told that the bot is unavailable, and the message is stored as failed.
 
@@ -38,6 +38,10 @@ Messages older than 30 days are deleted at startup and once a day, with their an
 So that nobody can flood the bot or use up the LLM quota of everyone: 10 messages a minute and 50 questions in 24 hours per user, and 450 chat calls in 24 hours for the whole bot. They can be changed in `.env`. Whoever reaches one is told once, not for every message. After a daily limit, asking for a person still works.
 
 The [threat model](docs/SECURITY.md) lists what else can go wrong, which test covers it, and what is still open.
+
+## Prompt injection
+
+The bot was attacked with 40 prompt injections in messages and documents, half of them held back until the end. Of the held-back ones, run twice, 8 of 40 reached the user before the last three checks were added and 3 of 40 after. All honest look-alike questions were still answered. This reduces the problem and doesn't solve it: a false sentence in a document that sounds like an ordinary rule is still believed, so the bot is only as trustworthy as the people who add documents. Loading documents stops at suspicious sentences until a person has read them. Details: [threat model](docs/SECURITY.md#prompt-injection-measured).
 
 ## Human escalation
 

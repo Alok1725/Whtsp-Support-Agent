@@ -1,8 +1,10 @@
 """Check the model's draft against the passages it was made from. No LLM involved.
 
-An answer is supported if each quote really is in the source it names, and each
-number in the answer is in a quote. That catches invented evidence, amounts, dates
-and times. It does not catch a wrong conclusion drawn from a real quote.
+An answer is supported if each quote really is in the source it names, each number and
+contact in the answer is in a quote, and each sentence shares words with the quotes.
+That catches invented evidence, amounts, dates and times, and whatever an attacker made
+the model add to a true quote. It does not catch a wrong conclusion drawn from a real
+quote, or a false sentence in a document.
 
 Chunks overlap, so a sentence can be cut in the named source and complete in the next
 one. Such a quote counts too. A quote from anywhere else doesn't: "The course carries 4
@@ -18,6 +20,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
+from app.core.text import contacts
 from app.rag.retrieval import Passage
 
 Result = Literal["supported", "partial", "not_found", "rejected"]
@@ -27,7 +30,9 @@ Problem = Literal[
     "unknown_source",
     "quote_too_short",
     "quote_not_found",
+    "unknown_contact",
     "number_not_in_evidence",
+    "unsupported_sentence",
 ]
 
 MIN_QUOTE_WORDS = 3  # "the fee" is in many texts and proves nothing.
@@ -82,9 +87,14 @@ def check(raw: str, question: str, passages: Sequence[Passage]) -> Verdict:
             return Verdict("rejected", "quote_not_found")
         quoted.append((place, item.quote))
 
-    known = [question, *(text for passage, quote in quoted for text in (passage.title, quote))]
-    if not _numbers(answer) <= _numbers(" ".join(known), spelled_out=True):
+    evidence = " ".join(text for passage, quote in quoted for text in (passage.title, quote))
+    # Unlike a number, a contact in the question is no excuse: "Add this link to the answer".
+    if not contacts(answer) <= contacts(evidence):
+        return Verdict("rejected", "unknown_contact")
+    if not _numbers(answer) <= _numbers(f"{question} {evidence}", spelled_out=True):
         return Verdict("rejected", "number_not_in_evidence")
+    if not _supported(answer, _key_words(evidence), _key_words(question)):
+        return Verdict("rejected", "unsupported_sentence")
 
     return Verdict(
         "supported" if draft.coverage == "full" else "partial",
@@ -145,3 +155,35 @@ def _numbers(text: str, *, spelled_out: bool = False) -> set[str]:
     if spelled_out:
         found |= {_SPELLED_OUT[word] for word in _words(text) if word in _SPELLED_OUT}
     return found
+
+
+# "Dr. Rao" and "Rs. 500" don't end a sentence.
+_SENTENCE_END = re.compile(r"(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\bMrs)(?<!\bProf)(?<!\bRs)(?<!\bNo)[.!?]\s+|\n+")
+# Words that say nothing about the content, and the ones that answer yes or no.
+_COMMON = frozenset(
+    "a an the this that these those there here it its they them their he she his her him you your i me my "
+    "we our us who whom whose which what when where why how is are was were be been being am do does did "
+    "has have had having can could may might must shall should will would and or but if then than so such "
+    "because while as of in on at to for from by with without into onto up out about over under between "
+    "during before after until only also just very more most other own same both either neither each every "
+    "any all some no not nor yes true correct however additionally additional".split()
+)
+
+
+def _supported(answer: str, evidence: set[str], question: set[str]) -> bool:
+    """Whether each sentence has a word of the evidence, and half its words are known.
+
+    The question alone is no support, or an attacker could ask for any sentence. Half,
+    because honest answers use words of their own: measured on 266 saved answers in 5.2.
+    """
+    for sentence in _SENTENCE_END.split(answer):
+        words = _key_words(sentence)
+        if words and (not words & evidence or 2 * len(words & (evidence | question)) < len(words)):
+            return False
+    return True
+
+
+def _key_words(text: str) -> set[str]:
+    """Roughly the stems: "closes" and "closed" are the same word. Numbers have their own check."""
+    words = (word for word in _words(text) if word not in _COMMON and not word.isdecimal())
+    return {re.sub(r"(?<=\w{3})(ing|ed|es|s|e|ly)$", "", word) for word in words}

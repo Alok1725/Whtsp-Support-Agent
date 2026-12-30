@@ -28,7 +28,9 @@ CORRECTIONS: dict[Problem, str] = {
     "unknown_source": "It named a source id that does not exist.",
     "quote_too_short": "A quote was too short. Copy whole sentences.",
     "quote_not_found": "A quote was not in the source it named. Copy word for word.",
+    "unknown_contact": "The answer had a link, address or phone number that is not in the quotes.",
     "number_not_in_evidence": "The answer had a number that is not in the quotes.",
+    "unsupported_sentence": "The answer had a sentence that the quotes do not support. Leave it out.",
 }
 
 

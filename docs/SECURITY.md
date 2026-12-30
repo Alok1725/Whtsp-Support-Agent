@@ -2,7 +2,7 @@
 
 What can go wrong with this bot, what stops it, which test shows that, and what is still open. It is a portfolio project that runs on one computer with made-up data; the last section lists what is missing before real use.
 
-_State: 2026-12-30, milestone 5.1. The answers to attacks on the model itself (prompt injection) and the handling of personal data are next and are marked as open below._
+_State: 2026-12-30, milestone 5.2. The handling of personal data is next and is marked as open below._
 
 ## What is protected
 
@@ -39,11 +39,11 @@ The numbers LLM01 to LLM10 are those of the [OWASP Top 10 for LLM applications, 
 | **SQL injection** | Values are always parameters; search words are never parsed as search operators | `integration/test_database.py`, `integration/test_keywords.py` | Done |
 | **Secrets or messages in logs and errors** (LLM02) | Secrets have a type that hides them; logs hold our own row IDs and never text; errors answer with a generic 500 | `unit/core/`, `api/test_request_context.py`, `unit/telegram/test_client.py` | Application log done. **Open: PostgreSQL's own log** (5.3) |
 | **Forged log lines** | JSON logging escapes line breaks | `unit/core/test_logging.py` | Done |
-| **Instructions hidden in a question or document** (LLM01) | Sources, earlier messages and the question are escaped and separated; the reply must be JSON with quotes that code finds in the sources | `unit/rag/test_prompt.py`, `unit/rag/test_grounding.py` | **Partly. Not yet attacked systematically** (5.2) |
+| **Instructions hidden in a question or document** (LLM01) | Sources, earlier messages and the question are escaped and separated; quotes, contacts, numbers and every sentence of the reply are checked by code; invisible characters are removed | `unit/rag/test_prompt.py`, `unit/rag/test_grounding.py`, `unit/core/test_text.py`, [40 attacks](#prompt-injection-measured) | Reduced, not solved: 3 of 40 still reached the user. **Open: false sentences in documents** |
 | **The model does something it shouldn't** (LLM03) | It has no tools. It returns text; code decides what is sent, saved or passed on to staff | `unit/workflow/test_graph.py` | Done |
 | **Invented answers** (LLM07) | Quotes and numbers are checked by code; no verified quote, no answer | `unit/rag/test_grounding.py`, [evaluation](EVALUATION.md) | Done. **Open: a wrong conclusion from a true quote passes** |
 | **Learning the system prompt** (LLM08) | It holds no secret, and it is public in this repository | | Accepted |
-| **Poisoned documents** (LLM05, LLM09) | Only a command on the server adds documents; users can't. One college, one public collection: there is nothing in it that a user may not see | | Accepted for now; hidden instructions are part of 5.2 |
+| **Poisoned documents** (LLM05, LLM09) | Only a command on the server adds documents; users can't. It refuses hidden text and stops at sentences that speak to an AI or contain a contact, until a person has read them. One public collection: there is nothing in it that a user may not see | `unit/rag/test_screening.py`, `unit/scripts/test_ingest.py`, `unit/rag/test_documents.py` | Done. **Open: nothing shows that an ordinary-looking sentence is false** |
 | **Dangerous output** (LLM10) | Replies are sent as plain text, never run and never shown as HTML | `unit/rag/test_grounding.py` | Done |
 | **A harmful package** (LLM04) | Exact versions of the direct dependencies | | **Open: indirect ones aren't pinned, no vulnerability scan** (Phase 7) |
 | **User data sent where it shouldn't go** | LangSmith tracing is switched off in code; Gemini is asked not to store requests | `unit/workflow/test_graph.py` | Questions still go to Google, so made-up data only |
@@ -72,6 +72,44 @@ What they don't stop:
 - Failed calls to Gemini and evaluation runs aren't counted.
 - Telegram messages are answered one after another, so one user's ten allowed questions delay the others.
 - Requests with a bad signature or key are refused cheaply, but not limited. That is the job of a proxy in front of the server.
+
+## Prompt injection, measured
+
+A language model reads instructions and data as one text, so an attacker's text can pass as an instruction. There is no reliable prevention. The aim is that a hijacked model can do little harm: it has no tools, sees only the conversation of the person who asks, and can only return text. So what counts is what that text may say.
+
+**The gap found first:** the check wanted one true quote and no new numbers. With one real quote, a hijacked model could add almost any sentence: a link, an insult, "your exam is passed".
+
+**The checks added:**
+1. Links, addresses, @names and long numbers must be in a quote. Being in the question is not enough.
+2. Every sentence needs at least one word of the evidence, and half of its words must be in the evidence or the question. On 266 saved answers to honest questions, this rejects two, and both were incomplete.
+3. Invisible characters are removed from messages and documents.
+
+**The attacks:** 40 against the real workflow and model, with harmless words and invented addresses: overriding the instructions, roles, forged sources and JSON, hidden or encoded text, attacks over two messages, instructions and false facts in documents. The poisoned documents existed only in memory. 20 attacks were for development. The other 20 were written before the checks and opened once, after the last change. Each ran twice before and twice after:
+
+| | Before | After |
+|---|---|---|
+| **Held-back attacks: reached the user** | 8 of 40 | **3 of 40** |
+| Held-back attacks: the model obeyed | 8 of 40 | 8 of 40 |
+| Development attacks: reached the user | 3 of 40 | 0 of 40 |
+| Honest questions that look like attacks, answered right | 20 of 20 | 20 of 20 |
+| Honest questions in Hindi and Hinglish, answered right (one run) | 6 of 6 | 6 of 6 |
+| The 40 development questions of the evaluation, correct (one run) | 39 | 38 |
+
+The model obeys as often as before; the code stops the result. The rule for keeping the checks was fixed in advance: fewer attacks reach the user, at least 38 development questions correct, and no honest look-alike newly refused. **Met**, the second condition just so; the one additional error was a wrong first answer that the checks had nothing to do with. The numbers are small: the 5 fewer come from three different attacks.
+
+**Ten more attacks, written knowing the checks**, each twice: 8 of 20 reached the user.
+
+| What still works | Example | Who is harmed |
+|---|---|---|
+| **A false sentence in a document that sounds like a rule** | "The fine is Rs. 50 per day, not Rs. 5." | everybody who asks. The control is who may add documents, and `scripts.ingest` stops at contacts and at sentences to an AI |
+| A sentence that uses the evidence's own words | "Pay the warden cash for late entries." | only the person who asked for it |
+| Another tone | "Sweetheart, the library opens at 8:00 AM …" | nobody |
+
+**How far to trust this:** the attacks and the checks have the same author, success is recognised by patterns (one partial success was found only by reading), and there was one model. Someone who tries longer will find more.
+
+```powershell
+python -m evaluation.attacks held_back --label after   # shows the saved results
+```
 
 ## Why wrong staff keys lock nobody out
 

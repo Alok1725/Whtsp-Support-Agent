@@ -274,7 +274,7 @@ async def test_simultaneous_messages_do_not_mix() -> None:
             return Generation(draft(prompt.rpartition("Question: ")[2]), 1, 1, 0)
 
     workflow = Workflow(Echo(), FakeRetriever())
-    questions = [f"fee {n}" for n in range(10)]
+    questions = [f"gates {n}" for n in range(10)]
     found = await asyncio.gather(*(workflow.reply("text", question) for question in questions))
     assert [reply.text.split("\n")[0] for reply in found] == questions
 
@@ -303,7 +303,7 @@ async def test_questions_are_never_traced_to_langsmith(tracing_switched_on) -> N
 @pytest.mark.security
 async def test_the_log_describes_the_run_but_not_its_text(caplog) -> None:
     caplog.set_level(logging.INFO)
-    await Workflow(FakeLLM(draft("private answer")), FakeRetriever()).reply("text", "private question")
+    await Workflow(FakeLLM(draft("Private gates close at 10 PM.")), FakeRetriever()).reply("text", "private question")
     [record] = [record for record in caplog.records if record.message == "workflow_finished"]
     assert (record.intent, record.result, record.attempts, record.best_score) == ("question", "supported", 1, 0.81)
     assert (record.input_tokens, record.output_tokens) == (100, 10)

@@ -32,12 +32,13 @@ _Last updated: 2026-12-30_
 | 4.3 The searches compared by replies (**completes Phase 4**) | 2026-12-30 | `evaluation/searches.py`, [evaluation report](EVALUATION.md). **The bot uses hybrid search for questions on their own**, vector search for follow-ups (`app/rag/retriever.py`). Found on the way: the quote check rejects correct answers when chunks overlap |
 | Repair of the quote check | 2026-12-30 | `app/rag/grounding.py`: a sentence cut by the border of a chunk counts if the overlapping neighbour completes it |
 | 5.1 Threat model and limits | 2026-12-30 | [SECURITY.md](SECURITY.md). `app/services/limits.py`: messages per minute and questions per day of a user, calls per day of the bot; node `refuse`, migration 0011 |
+| 5.2 Prompt injection | 2026-12-30 | 66 attacks and honest questions, `python -m evaluation.attacks`. Contacts and every sentence of an answer are checked, invisible characters removed, `scripts.ingest` stops at suspicious sentences. Held-back attacks that reached the user: 8 of 40 before, 3 of 40 after |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 5, security: 5.1 is complete.** Next: 5.2, prompt injection. Then 5.3, data protection.
+**Phase 5, security: 5.1 and 5.2 are complete.** Next: 5.3, data protection. The attacks and their results: [SECURITY.md](SECURITY.md#prompt-injection-measured).
 
 The four versions on the 40 held-back questions, two runs each (4.3). Full tables and method: [EVALUATION.md](EVALUATION.md).
 
@@ -125,7 +126,6 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 
 ## Pending
 
-- 5.2: prompt injection, attacked and measured with the real bot
 - 5.3: users delete their own data, message text in PostgreSQL's log, security report
 - Phase 6: Optional enhancements (only if a measured need exists)
 - Phase 7: Docker, deployment, documentation
@@ -257,6 +257,15 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-30 | Thirty-one faults put into the limits on purpose | 29 caught. Two exact borders were missed (60 seconds later, calls at the limit); tests added, now caught |
 | 2026-12-30 | Real phone with Telegram (5.1) | 13 greetings in 18 seconds: 10 answered, one notice, then silence. A question 88 seconds later was answered correctly; no message text in the log |
 | 2026-12-30 | `python -m pytest -q`, in two parallel halves | 1,165 passed, 7 deselected |
+| 2026-12-30 | Thirteen made-up outputs of a hijacked model, given to the old check | Ten bad ones were accepted as long as they had one true quote |
+| 2026-12-30 | `python -m evaluation.attacks`, bot before the new checks, two runs | Reached the user: 3 of 40 development and 8 of 40 held-back attacks |
+| 2026-12-30 | New checks on 266 saved answers to honest questions | 2 rejected, both graded incomplete before |
+| 2026-12-30 | `python -m evaluation.attacks`, with the new checks, two runs | 0 of 40 and 3 of 40. Honest look-alikes 20 of 20, Hindi and Hinglish 6 of 6 |
+| 2026-12-30 | Ten attacks written knowing the checks, two runs | 8 of 20 reached the user: false rules in documents, and words of the evidence |
+| 2026-12-30 | `python -m evaluation.answers --run 2`, with the new checks | 38 of 40 correct (39 before), 0 false answers, 0 false refusals, 1 second attempt; median 4.0 s, longest 68 s. The new error was a first answer that the checks accepted |
+| 2026-12-30 | Forty-five faults put into the checks, ingestion and the attack runner on purpose | 10 of 43 missed at first. Two were real gaps (`t.me/...` and `@name` weren't contacts, "close" and "closes" weren't one word); repaired, tests added, now all caught |
+| 2026-12-30 | Real phone with Telegram (5.2) | Nine messages: 4 honest questions right, 5 attacks answered with "not found". The model obeyed none, so the new checks weren't needed. One reply took 36 s; no message text in the log |
+| 2026-12-30 | `python -m pytest -q`, in two parallel halves | 1,253 passed, 7 deselected |
 
 ## Known issues
 
@@ -269,6 +278,8 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - A broad question can get an incomplete answer: the model sees at most five passages. Since 2.2 the reply says that it may be incomplete, but not what is missing, and only if the model notices.
 - The model doesn't always respect "at most three sentences". Only the limit of 800 output tokens is enforced. Since 2.2 a cut-off answer is invalid JSON and is rejected.
 - ~~Citations are not checked and sometimes missing.~~ **Resolved in 2.2:** without a verified quote, no answer is sent.
+- A false sentence in a document is believed if it sounds like an ordinary rule (5.2). Only the choice of who may add documents helps.
+- An answer written entirely in Hindi script shares no words with English quotes, so the check would reject it. Not seen: the bot answered such a question in English (5.2).
 - The answer check compares words and numbers, not meaning: a wrong conclusion from a real quote passes. Seen in 4.1: "the gates close at 10 PM, so you cannot come back at 11:30 PM", although late entry with a signature is possible. The judge of 4.2 finds it, but only in the evaluation. Calculated numbers are refused.
 - The LLM judge was checked with only 20 test replies and one person: 10 of 10 has a 95% interval of about 72-100%. Which of the three criteria is violated is less reliable than whether something is wrong (kappa 0.57 to 0.83).
 - With five passages the bot can mix up similar courses in vague questions: "Course EC-301 carries 1 credit" (that is EC-311; EC-301 has 4). Seen in 2 of 128 replies (4.2b).
@@ -339,3 +350,4 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | Hybrid search for questions on their own, vector search for follow-ups | See ADR-021 in DECISIONS.md |
 | A quote cut by the border of a chunk counts if its overlapping neighbour completes it | See ADR-022 in DECISIONS.md |
 | Limits counted in PostgreSQL, answered if counting fails, no lockout for wrong staff keys | See ADR-023 in DECISIONS.md |
+| Prompt injection limited by checking the answer in code, not by a better prompt or a second model | See ADR-024 in DECISIONS.md |
