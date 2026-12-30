@@ -6,7 +6,7 @@ from typing import Literal, Protocol
 from app.llm.base import Generation
 from app.rag.grounding import Verdict
 from app.rag.retrieval import Passage
-from app.services.history import Context
+from app.services.history import Context, LimitKind
 
 EscalationReason = Literal["user_request", "unconfirmed"]
 
@@ -37,6 +37,15 @@ NOT_PASSED_ON = "I could not reach the college staff. Please contact the college
 OFFER_HUMAN = 'If you need a person, reply "human" and I will pass this on to the college staff.'
 FROM_STAFF = "Reply from the college staff:"
 UNAVAILABLE = "Sorry, I cannot answer questions right now. Please try again later."
+TOO_FAST = "You are sending messages too quickly. Please wait a minute, then ask again."
+_ASK_A_PERSON = 'Please try again tomorrow. If you need a person, reply "human".'
+USER_DAY_LIMIT = f"You have reached the limit of questions for today. {_ASK_A_PERSON}"
+BOT_DAY_LIMIT = f"I have answered as many questions as I can today. {_ASK_A_PERSON}"
+LIMIT_NOTICES: dict[LimitKind, str] = {
+    "minute": TOO_FAST,
+    "user_day": USER_DAY_LIMIT,
+    "bot_day": BOT_DAY_LIMIT,
+}
 
 
 @dataclass(frozen=True)
@@ -57,12 +66,13 @@ class Failure:
 
 @dataclass(frozen=True)
 class Reply:
-    text: str  # Can be empty if `escalation` is set.
+    text: str  # Can be empty if `escalation` or `limited` is set.
     intent: str | None = None  # None if the message was not classified.
     answer: Answer | None = None  # Set if the LLM answered.
     failure: Failure | None = None  # Set if it should have, but could not.
     escalation: EscalationReason | None = None  # A person must answer.
     offer_human: bool = False
+    limited: LimitKind | None = None  # Refused because of this limit.
     duration_ms: int = 0
 
 

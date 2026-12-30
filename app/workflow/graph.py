@@ -4,11 +4,13 @@
         │           │                                  ▲          │          │
         │           │                                  └── once ──┘          ▼ if rejected twice
         │           ├─► escalate (wants a human)                          escalate
+        │           ├─► refuse (a question, but a daily limit is reached)
         │           └─► reply_directly (greeting, thanks)
         └─► end (fixed reply, or none)
 
 It only decides what to say and whether a person must help. The inbox saves the
-case, delivers the reply, and handles duplicates and crashes. If a node raises, `on_failure` ends the run with an honest reply.
+case, delivers the reply, and handles duplicates and crashes. If a node raises,
+`_on_failure` ends the run with an honest reply.
 """
 
 import logging
@@ -67,6 +69,7 @@ class Workflow:
         graph.add_node("classify", self._classify)
         graph.add_node("reply_directly", self._reply_directly)
         graph.add_node("escalate", self._escalate)
+        graph.add_node("refuse", self._refuse)
         graph.add_node("retrieve", self._retrieve)
         graph.add_node("prepare", self._prepare)
         graph.add_node("generate", self._generate)
@@ -77,6 +80,7 @@ class Workflow:
         graph.add_conditional_edges("validate", _after_validate)
         graph.add_conditional_edges("classify", _after_classify)
         graph.add_edge("reply_directly", END)
+        graph.add_edge("refuse", END)
         graph.add_edge("retrieve", "prepare")
         graph.add_edge("prepare", "generate")
         graph.add_edge("generate", "check")
@@ -119,6 +123,7 @@ class Workflow:
             duration_ms=duration_ms,
             escalation=state.get("escalation"),
             offer_human=answer is not None and answer.verdict.result in ("partial", "not_found"),
+            limited=state.get("limited"),
         )
 
     # --- Nodes: each returns only the fields it adds. LangGraph silently drops
@@ -149,6 +154,12 @@ class Workflow:
         if state["intent"] == "human_request":
             return {"escalation": "user_request", "reply_text": ""}
         return {"escalation": "unconfirmed"}
+
+    async def _refuse(self, state: State) -> State:
+        """Before anything that costs quota."""
+        limit = state["context"].limit
+        text = replies.LIMIT_NOTICES[limit.kind] if limit.notify else ""
+        return {"limited": limit.kind, "reply_text": text}
 
     async def _retrieve(self, state: State) -> State:
         if self._retriever is None:
@@ -219,10 +230,12 @@ def _after_respond(state: State) -> Literal["escalate", "__end__"]:
     return "escalate" if state["verdict"].result == "rejected" else END
 
 
-def _after_classify(state: State) -> Literal["escalate", "reply_directly", "retrieve"]:
+def _after_classify(state: State) -> Literal["escalate", "reply_directly", "refuse", "retrieve"]:
     if state["intent"] == "human_request":
         return "escalate"
-    return "reply_directly" if state["intent"] in _DIRECT_REPLIES else "retrieve"
+    if state["intent"] in _DIRECT_REPLIES:
+        return "reply_directly"
+    return "refuse" if state["context"].limit else "retrieve"
 
 
 def _log(state: State, duration_ms: int, steps_ms: dict[str, int]) -> None:

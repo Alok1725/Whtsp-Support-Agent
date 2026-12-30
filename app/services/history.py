@@ -7,6 +7,7 @@ it always filters by channel and user.
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
+from typing import Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -33,10 +34,22 @@ class Turn:
     reply: str
 
 
+LimitKind = Literal["minute", "user_day", "bot_day"]
+
+
+@dataclass(frozen=True)
+class Limit:
+    """This message is one too many; see services/limits.py."""
+
+    kind: LimitKind
+    notify: bool  # False: the user was told already, so say nothing.
+
+
 @dataclass(frozen=True)
 class Context:
     turns: Sequence[Turn] = field(default_factory=tuple)  # Oldest first.
     human_offered: bool = False  # In the reply just before this message.
+    limit: Limit | None = None  # No more questions for now. Everything else is free.
 
 
 async def recent_context(
@@ -59,7 +72,11 @@ async def recent_context(
         # The first paragraph is the answer. Sources and notes follow it.
         Turn(row.body, row.reply_text.split("\n\n")[0])
         for row in earlier
-        if row.intent == "question" and row.status == "answered" and row.body and row.reply_text
+        if row.intent == "question"
+        and row.status == "answered"
+        and row.limited is None
+        and row.body
+        and row.reply_text
     ]
     return Context(
         turns=tuple(reversed(turns[:MAX_TURNS])),

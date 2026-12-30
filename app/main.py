@@ -22,6 +22,7 @@ from app.messaging import Channel, MessageSender, MockSender
 from app.rag.retriever import Retriever
 from app.services.escalations import Escalations
 from app.services.inbox import Inbox
+from app.services.limits import Limiter, Limits
 from app.services.retention import delete_forever
 from app.telegram.client import TelegramClient
 from app.telegram.poller import poll_forever
@@ -126,7 +127,14 @@ def create_app(settings: Settings | None = None, *, llm: LanguageModel | None = 
         retriever = Retriever(sessions, app.state.llm) if app.state.llm else None
         app.state.escalations = Escalations(sessions, senders)
         workflow = Workflow(app.state.llm, retriever)
-        app.state.inbox = Inbox(sessions, senders, workflow, app.state.escalations)
+        limits = Limits(
+            settings.user_messages_per_minute,
+            settings.user_questions_per_day,
+            settings.bot_calls_per_day,
+        )
+        app.state.inbox = Inbox(
+            sessions, senders, workflow, app.state.escalations, Limiter(sessions, limits)
+        )
     app.add_middleware(
         RequestContextMiddleware,
         log_exception_messages=settings.app_env == "development",

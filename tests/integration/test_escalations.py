@@ -12,6 +12,7 @@ from app.main import create_app
 from app.messaging import MockSender, SendError
 from app.services import replies
 from app.services.escalations import Escalations
+from app.services.limits import Limits
 from tests.fakes import INVENTED, FakeLLM, draft
 from tests.integration.desk import Desk
 
@@ -160,7 +161,8 @@ async def test_a_case_shows_the_users_conversation_and_nobody_elses(desk) -> Non
     assert await desk.escalations.get(999_999) is None
 
 
-async def test_a_long_conversation_is_shortened_around_the_request(desk) -> None:
+async def test_a_long_conversation_is_shortened_around_the_request(sessions) -> None:
+    desk = Desk(sessions, limits=Limits(messages_per_minute=100))
     for number in range(12):
         await desk.receive(f"before {number}")
     await desk.say("human")

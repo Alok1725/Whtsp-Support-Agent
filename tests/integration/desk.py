@@ -8,6 +8,7 @@ from app.database.models import Escalation
 from app.messaging import MockSender
 from app.services.escalations import Escalations
 from app.services.inbox import Inbox
+from app.services.limits import Limiter, Limits
 from app.telegram.updates import TelegramMessage
 from app.workflow.graph import Workflow
 from tests.fakes import NOTHING_FOUND, FakeLLM, FakeRetriever
@@ -19,13 +20,13 @@ class Desk:
     """A bot with one channel, and what the staff can do."""
 
     def __init__(self, sessions, sender: MockSender | None = None, answers: tuple[str, ...] = (NOTHING_FOUND,),
-                 llm: FakeLLM | None = None):
+                 llm: FakeLLM | None = None, limits: Limits = Limits()):
         self.sessions = sessions
         self.sender = sender or MockSender()
         self.llm, self.retriever = llm or FakeLLM(*answers), FakeRetriever()
         self.escalations = Escalations(sessions, {"telegram": self.sender})
         self.inbox = Inbox(sessions, {"telegram": self.sender},
-                           Workflow(self.llm, self.retriever), self.escalations)
+                           Workflow(self.llm, self.retriever), self.escalations, Limiter(sessions, limits))
         self.count = 0
 
     async def receive(self, content: str, user: str = "1") -> int:

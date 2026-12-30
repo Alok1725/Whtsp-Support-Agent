@@ -100,6 +100,7 @@ class InboundMessage(Base):
             name="known_status",
         ),
         CheckConstraint("channel IN ('whatsapp', 'telegram')", name="known_channel"),
+        CheckConstraint("limited IN ('minute', 'user_day', 'bot_day')", name="known_limit"),
         # This is what makes repeated deliveries harmless.
         UniqueConstraint("channel", "external_message_id"),
         # One user's latest messages. The same expression as `SENDER` in services/history.py.
@@ -127,6 +128,8 @@ class InboundMessage(Base):
     reply_text: Mapped[str | None] = mapped_column(Text)
     reply_message_id: Mapped[str | None] = mapped_column(Text)
     human_offered: Mapped[bool] = mapped_column(server_default=false())  # In the reply.
+    # Refused because of this limit; see services/limits.py. "ignored" then means: silently.
+    limited: Mapped[str | None] = mapped_column(Text)
     # Why sending failed. The code is missing if the channel didn't give one.
     failure_code: Mapped[int | None]
     failure_reason: Mapped[str | None] = mapped_column(Text)

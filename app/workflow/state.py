@@ -6,7 +6,7 @@ from typing import Annotated, TypedDict
 from app.llm.base import Generation
 from app.rag.grounding import Verdict
 from app.rag.retrieval import Passage
-from app.services.history import Context
+from app.services.history import Context, LimitKind
 from app.services.replies import Answer, EscalationReason, Failure
 from app.workflow.intent import Intent
 
@@ -24,5 +24,6 @@ class State(TypedDict, total=False):
     verdict: Verdict  # check
     answer: Answer  # respond
     escalation: EscalationReason  # escalate
+    limited: LimitKind  # refuse
     reply_text: str  # Whichever node ends the run. Missing: send nothing.
     failure: Failure  # on_failure

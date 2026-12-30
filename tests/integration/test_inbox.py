@@ -13,6 +13,7 @@ from app.main import create_app
 from app.messaging import MockSender, SendError
 from app.services.escalations import Escalations
 from app.services.inbox import Inbox
+from app.services.limits import Limiter, Limits
 from app.llm.base import LLMError
 from app.rag.documents import SourceDocument
 from app.rag.ingestion import ingest
@@ -46,7 +47,7 @@ def workflow(error: Exception | None = None, answers: tuple[str, ...] = ()) -> W
 
 
 def make_inbox(sessions, senders, responder) -> Inbox:
-    return Inbox(sessions, senders, responder, Escalations(sessions, senders))
+    return Inbox(sessions, senders, responder, Escalations(sessions, senders), Limiter(sessions, Limits()))
 
 
 def incoming(content: str = "When?", **changes) -> IncomingMessage:

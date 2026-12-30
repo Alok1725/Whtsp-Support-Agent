@@ -17,6 +17,7 @@ channel accepted the reply. WhatsApp reports later whether it reached the user: 
 
 import logging
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
@@ -28,7 +29,8 @@ from app.database.models import AnswerRecord, InboundMessage, MessageDelivery
 from app.messaging import Channel, Incoming, MessageSender, Recipient, SendError
 from app.services import replies
 from app.services.escalations import Escalations
-from app.services.history import Context, recent_context
+from app.services.history import Context, Limit, recent_context
+from app.services.limits import Limiter
 from app.services.replies import Answer, Reply, Responder
 from app.whatsapp.payload import StatusUpdate
 
@@ -56,11 +58,13 @@ class Inbox:
         senders: Mapping[Channel, MessageSender],
         responder: Responder,
         escalations: Escalations,
+        limiter: Limiter,
     ) -> None:
         self._sessions = sessions
         self._senders = senders
         self._responder = responder
         self._escalations = escalations
+        self._limiter = limiter
         # Messages of a channel that is switched off wait until it is back.
         self._available = and_(InboundMessage.channel.in_(list(senders)), _CLAIMABLE)
 
@@ -168,12 +172,13 @@ class Inbox:
         result: dict[str, Any] = {"status": "ignored"}
         reply = None
         try:
-            context = await self._context(message)
-            reply = await self._responder.reply(message.message_type, message.body, context)
+            reply = await self._reply(message)
             if reply is not None:
+                result |= {"intent": reply.intent, "limited": reply.limited}
                 note = await self._note(message, reply)
                 text = "\n\n".join(part for part in (reply.text, note) if part)
-                result = {"status": "answered", "reply_text": text, "intent": reply.intent}
+            if reply is not None and text:
+                result |= {"status": "answered", "reply_text": text}
                 if reply.failure:
                     result |= _failed(reply.failure.reason, reply.failure.code)
                 result["reply_message_id"] = await self._senders[message.channel].send_text(
@@ -207,6 +212,30 @@ class Inbox:
                 "status": result["status"],
             },
         )
+
+    async def _reply(self, message: InboundMessage) -> Reply | None:
+        limit = await self._limit(message)
+        if limit and limit.kind == "minute":  # Not even a greeting.
+            return Reply(replies.TOO_FAST if limit.notify else "", limited=limit.kind)
+        context = replace(await self._context(message), limit=limit)
+        return await self._responder.reply(message.message_type, message.body, context)
+
+    async def _limit(self, message: InboundMessage) -> Limit | None:
+        """If counting fails, the message is answered: a limit must not silence the bot."""
+        try:
+            limit = await self._limiter.check(message)
+        except Exception as error:
+            logger.error(
+                "limit_check_failed",
+                extra={"inbound_id": message.id, "error_type": type(error).__name__},
+            )
+            return None
+        if limit:
+            logger.warning(
+                "message_limited",
+                extra={"inbound_id": message.id, "limit": limit.kind, "notice": limit.notify},
+            )
+        return limit
 
     async def _context(self, message: InboundMessage) -> Context:
         """An answer without memory is better than none."""

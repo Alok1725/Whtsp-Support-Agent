@@ -132,3 +132,11 @@ def test_the_admin_endpoints_are_off_without_a_key() -> None:
     assert Settings(_env_file=None).admin_api_key is None
     assert Settings(_env_file=None, admin_api_key=" ").admin_api_key is None
     assert Settings(_env_file=None, admin_api_key="x" * 16).admin_api_key is not None
+
+
+def test_the_limits_have_safe_defaults_and_cannot_be_switched_off_by_mistake() -> None:
+    settings = Settings(_env_file=None)
+    assert (settings.user_messages_per_minute, settings.user_questions_per_day, settings.bot_calls_per_day) == (10, 50, 450)
+    for name in ("user_messages_per_minute", "user_questions_per_day", "bot_calls_per_day"):
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None, **{name: 0})

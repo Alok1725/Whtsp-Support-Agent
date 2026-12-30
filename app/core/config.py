@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     # After changing it, run scripts.ingest: vectors of two models can't be compared.
     gemini_embedding_model: str = Field(default="gemini-embedding-2", min_length=1)
 
+    # See services/limits.py. Gemini's free tier allows 500 chat calls a day.
+    user_messages_per_minute: int = Field(default=10, ge=1)
+    user_questions_per_day: int = Field(default=50, ge=1)
+    bot_calls_per_day: int = Field(default=450, ge=1)
+
     # The webhook stays closed until both are set.
     whatsapp_verify_token: SecretStr | None = None  # Chosen by us, entered at Meta.
     whatsapp_app_secret: SecretStr | None = None  # Issued by Meta, signs deliveries.

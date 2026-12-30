@@ -31,12 +31,13 @@ _Last updated: 2026-12-30_
 | 4.2b Improvement before the comparison | 2026-12-29 | **The bot gives the model five passages instead of three.** `evaluation/compare.py`, 24 new questions, two more judge providers, a person's review of flagged replies. Two prompt changes measured and not used. More ways to ask for a person are recognised |
 | 4.3 The searches compared by replies (**completes Phase 4**) | 2026-12-30 | `evaluation/searches.py`, [evaluation report](EVALUATION.md). **The bot uses hybrid search for questions on their own**, vector search for follow-ups (`app/rag/retriever.py`). Found on the way: the quote check rejects correct answers when chunks overlap |
 | Repair of the quote check | 2026-12-30 | `app/rag/grounding.py`: a sentence cut by the border of a chunk counts if the overlapping neighbour completes it |
+| 5.1 Threat model and limits | 2026-12-30 | [SECURITY.md](SECURITY.md). `app/services/limits.py`: messages per minute and questions per day of a user, calls per day of the bot; node `refuse`, migration 0011 |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 4, evaluation, is complete.** Next: Phase 5, security.
+**Phase 5, security: 5.1 is complete.** Next: 5.2, prompt injection. Then 5.3, data protection.
 
 The four versions on the 40 held-back questions, two runs each (4.3). Full tables and method: [EVALUATION.md](EVALUATION.md).
 
@@ -124,8 +125,8 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 
 ## Pending
 
-- A new comparison of vector and hybrid search with the repaired quote check, on new questions
-- Phase 5: Security and guardrails
+- 5.2: prompt injection, attacked and measured with the real bot
+- 5.3: users delete their own data, message text in PostgreSQL's log, security report
 - Phase 6: Optional enhancements (only if a measured need exists)
 - Phase 7: Docker, deployment, documentation
 
@@ -252,6 +253,10 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-30 | The two deciding questions of 4.3, three more times per search | 12 of 12 answered at the first attempt |
 | 2026-12-30 | Sixteen faults put into the new check on purpose | 12 caught; tests added for the other 4, now caught |
 | 2026-12-30 | `python -m pytest -q`, in two parallel halves | 1,140 passed, 7 deselected |
+| 2026-12-30 | Cost of the limit check, 34,000 stored messages | Median 5.2 ms; 10.4 ms for a user with 20,000 flood messages |
+| 2026-12-30 | Thirty-one faults put into the limits on purpose | 29 caught. Two exact borders were missed (60 seconds later, calls at the limit); tests added, now caught |
+| 2026-12-30 | Real phone with Telegram (5.1) | 13 greetings in 18 seconds: 10 answered, one notice, then silence. A question 88 seconds later was answered correctly; no message text in the log |
+| 2026-12-30 | `python -m pytest -q`, in two parallel halves | 1,165 passed, 7 deselected |
 
 ## Known issues
 
@@ -259,7 +264,8 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - "This is not helping. Give me a human." isn't recognised as a request for a person (4.3).
 - **WhatsApp replies are not delivered:** Meta requires business verification with business documents before the account may send (error 131031). Receiving works. Telegram is used for real replies instead.
 - Telegram messages are answered one at a time, about 2 s each, so a slow answer delays the next user.
-- Anyone who finds the Telegram bot can use it, and so spend the daily LLM quota. Rate limiting is planned for Phase 5.
+- ~~Anyone who finds the Telegram bot can spend the daily LLM quota.~~ **Limited in 5.1:** one user to 50 questions a day. Many accounts together can still reach the limit of the whole bot.
+- Failed calls to Gemini and evaluation runs aren't counted in the bot's 450 calls a day (5.1).
 - A broad question can get an incomplete answer: the model sees at most five passages. Since 2.2 the reply says that it may be incomplete, but not what is missing, and only if the model notices.
 - The model doesn't always respect "at most three sentences". Only the limit of 800 output tokens is enforced. Since 2.2 a cut-off answer is invalid JSON and is rejected.
 - ~~Citations are not checked and sometimes missing.~~ **Resolved in 2.2:** without a verified quote, no answer is sent.
@@ -272,7 +278,8 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - Staff are not notified of new cases; they must open the list.
 - ~~"I don't want to talk to a human" opens a case, and "Can a staff member call me back?" is not recognised (4.1).~~ **Resolved in 4.2b.** "I feel stressed and want to talk to someone in private" still counts as a request for staff.
 - With several parts in a question, the model sometimes uses only part of the evidence it has. It then says that the answer may be incomplete (4.1).
-- Staff share one key, and wrong attempts are not limited (Phase 5).
+- Staff share one key. Wrong attempts are not limited on purpose (ADR-023).
+- The application uses PostgreSQL's superuser; it should have its own role with fewer rights (5.1).
 - Users who misuse the escalation are not detected. Possible: a limit of cases per day, or muting by staff. To be decided.
 - **About 1 in 10 replies takes over 30 s** (4.2b: 9 of 76 on the development questions, up to 45 s; 4.1: 6 of 78, 32-34 s; the search took under 0.7 s, the rest is the Gemini call). To be repaired later. Earlier observations: some answers are slow (2 of 13 took 4.9 and 6.5 s). Measured in 2.2: the time is spent in the Gemini chat call (4.5 and 5.7 s), not in the search (under 30 ms). In the 2.4 phone test two calls took 32 and 33 s. Memory is not the cause: another question with as much context took 0.6 s. A timeout (20 s) is not retried, so the SDK probably repeated the request after a temporary error, but attempts are not logged. Needed: log each attempt and limit the total time. On Telegram such a call also delays every other user.
 - Intents are recognised by English rules. Everything else counts as a question.
@@ -331,3 +338,4 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | Replies graded by rules: behaviour first, then required facts | See ADR-018 in DECISIONS.md |
 | Hybrid search for questions on their own, vector search for follow-ups | See ADR-021 in DECISIONS.md |
 | A quote cut by the border of a chunk counts if its overlapping neighbour completes it | See ADR-022 in DECISIONS.md |
+| Limits counted in PostgreSQL, answered if counting fails, no lockout for wrong staff keys | See ADR-023 in DECISIONS.md |

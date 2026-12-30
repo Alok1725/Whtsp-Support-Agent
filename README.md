@@ -16,6 +16,7 @@ graph LR
     validate --> classify
     classify -->|greeting, thanks| fixed
     classify -->|wants a human| escalate
+    classify -->|question, daily limit reached| refuse
     classify -->|question| retrieve --> prepare --> generate --> check
     check -->|rejected, once| generate
     check --> respond
@@ -31,6 +32,12 @@ If a step fails, the user is told that the bot is unavailable, and the message i
 Follow-ups such as "And on Sunday?" are understood. The inbox loads the same user's last three questions and replies from the last 30 minutes. Two vector searches are merged: the message alone, and the message with the two previous questions in front. Earlier replies help to understand the question, but never count as evidence.
 
 Messages older than 30 days are deleted at startup and once a day, with their answers and resolved cases. The conversation of a user with an unfinished case is kept.
+
+## Limits
+
+So that nobody can flood the bot or use up the LLM quota of everyone: 10 messages a minute and 50 questions in 24 hours per user, and 450 chat calls in 24 hours for the whole bot. They can be changed in `.env`. Whoever reaches one is told once, not for every message. After a daily limit, asking for a person still works.
+
+The [threat model](docs/SECURITY.md) lists what else can go wrong, which test covers it, and what is still open.
 
 ## Human escalation
 
@@ -141,6 +148,7 @@ python -m evaluation.searches report   # shows the saved comparison
 ## Documentation
 
 - [Evaluation report](docs/EVALUATION.md): which search gives the best replies
+- [Threat model](docs/SECURITY.md): attacks, controls, tests, open gaps
 - [Progress tracker](docs/PROGRESS.md): milestones, test log, decisions
 - [Decision records](docs/DECISIONS.md): why the main technical choices were made
 

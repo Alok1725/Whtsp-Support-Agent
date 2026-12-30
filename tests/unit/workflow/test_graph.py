@@ -12,7 +12,7 @@ from langsmith.utils import get_env_var
 from app.llm.base import Generation, LLMError
 from app.rag.retriever import KnowledgeBaseEmpty
 from app.services import replies
-from app.services.history import Context, Turn
+from app.services.history import Context, Limit, Turn
 from app.services.replies import MAX_QUESTION_CHARACTERS
 from app.workflow.graph import Workflow
 from app.workflow.state import State
@@ -309,3 +309,34 @@ async def test_the_log_describes_the_run_but_not_its_text(caplog) -> None:
     assert (record.input_tokens, record.output_tokens) == (100, 10)
     assert list(record.steps_ms) == ANSWER_PATH
     assert "private" not in caplog.text + str([record.__dict__ for record in caplog.records])
+
+
+# --- Limits ------------------------------------------------------------------------
+
+
+@pytest.mark.security
+@pytest.mark.parametrize(("kind", "notice"), [("user_day", replies.USER_DAY_LIMIT), ("bot_day", replies.BOT_DAY_LIMIT)])
+async def test_a_limited_question_costs_nothing(kind, notice) -> None:
+    llm, retriever = FakeLLM(), FakeRetriever()
+    workflow = Workflow(llm, retriever)
+    reply = await workflow.reply("text", "When?", Context(limit=Limit(kind, notify=True)))
+    assert (reply.text, reply.limited, reply.intent, reply.offer_human) == (notice, kind, "question", False)
+    silent = await workflow.reply("text", "When?", Context(limit=Limit(kind, notify=False)))
+    assert (silent.text, silent.limited) == ("", kind)
+    assert (llm.prompts, retriever.questions) == ([], [])
+
+
+@pytest.mark.security
+async def test_a_limit_on_questions_stops_nothing_else() -> None:
+    context = Context(limit=Limit("bot_day", notify=False), human_offered=True)
+    workflow = Workflow(FakeLLM(), FakeRetriever())
+    assert (await workflow.reply("text", "Hello", context)).text == replies.GREETING
+    for request in ("yes", "human"):
+        reply = await workflow.reply("text", request, context)
+        assert (reply.escalation, reply.limited) == ("user_request", None)
+
+
+def test_the_notices_name_a_way_to_a_person_that_works() -> None:
+    from app.workflow.intent import classify
+    for notice in (replies.USER_DAY_LIMIT, replies.BOT_DAY_LIMIT):
+        assert classify(notice.split('"')[1]) == "human_request"
