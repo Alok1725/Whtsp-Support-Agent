@@ -3,6 +3,10 @@
 An answer is supported if each quote really is in the source it names, and each
 number in the answer is in a quote. That catches invented evidence, amounts, dates
 and times. It does not catch a wrong conclusion drawn from a real quote.
+
+Chunks overlap, so a sentence can be cut in the named source and complete in the next
+one. Such a quote counts too. A quote from anywhere else doesn't: "The course carries 4
+credits" is a real sentence, but about another course.
 """
 
 import html
@@ -73,10 +77,10 @@ def check(raw: str, question: str, passages: Sequence[Passage]) -> Verdict:
         words = _words(item.quote)
         if len(words) < MIN_QUOTE_WORDS:
             return Verdict("rejected", "quote_too_short")
-        # The spaces make it match whole words only.
-        if f" {' '.join(words)} " not in f" {' '.join(_words(passage.text))} ":
+        place = _find(words, passage, passages)
+        if place is None:
             return Verdict("rejected", "quote_not_found")
-        quoted.append((passage, item.quote))
+        quoted.append((place, item.quote))
 
     known = [question, *(text for passage, quote in quoted for text in (passage.title, quote))]
     if not _numbers(answer) <= _numbers(" ".join(known), spelled_out=True):
@@ -91,6 +95,32 @@ def check(raw: str, question: str, passages: Sequence[Passage]) -> Verdict:
             for passage, quote in quoted
         ],
     )
+
+
+def _find(quote: list[str], named: Passage, passages: Sequence[Passage]) -> Passage | None:
+    """The passage that holds the quote: the named one, or its neighbour if the border cuts it."""
+    own = _words(named.text)
+    if _places(quote, own):
+        return named
+    for other in passages:
+        if other.source_key != named.source_key or abs(other.chunk_index - named.chunk_index) != 1:
+            continue
+        theirs = _words(other.text)
+        before, after = (theirs, own) if other.chunk_index < named.chunk_index else (own, theirs)
+        shared = next((n for n in range(len(after), 0, -1) if before[-n:] == after[:n]), 0)
+        if not shared:
+            continue
+        # Both as one text. The quote must touch the named passage, not only be nearby.
+        start = len(before) - shared if after is own else 0
+        for place in _places(quote, before + after[shared:]):
+            if place < start + len(own) and place + len(quote) > start:
+                return other if _places(quote, theirs) else named
+    return None
+
+
+def _places(quote: list[str], text: list[str]) -> list[int]:
+    """Where the quote starts. Compares whole words."""
+    return [i for i in range(len(text) - len(quote) + 1) if text[i : i + len(quote)] == quote]
 
 
 def _words(text: str) -> list[str]:

@@ -116,3 +116,69 @@ def test_a_quote_must_match_whole_words() -> None:
 def test_the_user_never_sees_escaped_characters() -> None:
     verdict = check(draft("Fees &amp; fines are not refundable.", [("S2", "Fees &amp; fines are")]), "q", PASSAGES)
     assert verdict.text == "Fees & fines are not refundable."
+
+
+# --- Sentences cut at the border of a chunk ----------------------------------------
+
+# Chunks overlap, so the model sees "Talks begin ... July" twice, once without its start.
+CALENDAR = Passage("placement", "Placement Policy", 2, "Formal clothes are expected. The visit of company "
+                   "ABC is on Monday. Pre-placement talks begin in the last week of July.", 0.7)
+TESTS = Passage("placement", "Placement Policy", 3, "talks begin in the last week of July. Written tests take "
+                "place from August to December in the main hall, and every student who has registered with the", 0.8)
+OFFERS = Passage("placement", "Placement Policy", 4, "every student who has registered with the placement cell "
+                 "may attend. The visit of company XYZ is on Friday.", 0.6)
+TALKS = "Pre-placement talks begin in the last week of July."
+
+
+def cut(source: str, quote: str, *passages: Passage, answer: str = "Yes."):
+    return check(draft(answer, [(source, quote)]), "q", passages)
+
+
+@pytest.mark.parametrize("passages", [(TESTS, CALENDAR), (TESTS, HOSTEL, CALENDAR)])
+def test_a_sentence_may_be_complete_only_in_the_overlapping_neighbour(passages) -> None:
+    verdict = cut("S1", TALKS, *passages, answer="In the last week of July.")
+    assert (verdict.result, verdict.sources) == ("supported", ["Placement Policy"])
+    assert verdict.evidence == [{"source": "placement", "chunk": 2, "quote": TALKS}]  # Where it really is.
+
+
+def test_the_same_for_a_sentence_cut_at_the_end() -> None:
+    quote = "every student who has registered with the placement cell may attend"
+    assert cut("S1", quote, TESTS, OFFERS).evidence[0]["chunk"] == 4
+
+
+def test_a_sentence_longer_than_the_overlap_is_complete_in_neither() -> None:
+    quote = "in the main hall, and every student who has registered with the placement cell may attend."
+    assert cut("S1", quote, TESTS, OFFERS).evidence[0]["chunk"] == 3
+    assert cut("S2", quote, TESTS, OFFERS).evidence[0]["chunk"] == 4
+
+
+def test_neighbours_are_no_way_around_the_check() -> None:
+    other_document = Passage("transport", "Transport Rules", 2, CALENDAR.text, 0.7)
+    far_away = Passage("placement", "Placement Policy", 1, CALENDAR.text, 0.7)
+    no_overlap = Passage("placement", "Placement Policy", 2, TALKS + " Lunch is free.", 0.7)
+    for passages in ([TESTS], [TESTS, other_document], [TESTS, far_away], [TESTS, no_overlap]):
+        assert cut("S1", TALKS, *passages).problem == "quote_not_found"
+    # The words are in the neighbour, but not at the border: perhaps about something else.
+    assert cut("S1", "The visit of company ABC is on Monday.", TESTS, CALENDAR).problem == "quote_not_found"
+    assert cut("S1", "The visit of company XYZ is on Friday.", TESTS, OFFERS).problem == "quote_not_found"
+    # Changed words stay changed.
+    assert cut("S1", "Pre-placement talks begin in the first week of July.", TESTS, CALENDAR).problem == "quote_not_found"
+    assert cut("S1", TALKS, TESTS, CALENDAR, answer="On 5 July.").problem == "number_not_in_evidence"
+
+
+def test_a_quote_that_ends_right_at_the_border_does_not_touch_the_passage() -> None:
+    assert cut("S1", "The visit of company ABC is on Monday. Pre-placement", TESTS, CALENDAR).problem == "quote_not_found"
+    assert cut("S1", "placement cell may attend.", TESTS, OFFERS).problem == "quote_not_found"
+
+
+def test_neighbours_without_a_common_part_are_not_joined() -> None:
+    # Something is missing between them, so "free on Sunday" is in no document.
+    first = Passage("mess", "Mess Rules", 0, "Lunch on Friday is free", 0.7)
+    second = Passage("mess", "Mess Rules", 1, "on Sunday the mess is closed", 0.7)
+    assert cut("S1", "Friday is free on Sunday", first, second).problem == "quote_not_found"
+
+
+def test_the_whole_common_part_counts_even_if_it_ends_as_it_begins() -> None:
+    first = Passage("mess", "Mess Rules", 0, "Students come to the hall and to", 0.7)
+    second = Passage("mess", "Mess Rules", 1, "to the hall and to eat lunch", 0.7)
+    assert cut("S1", "Students come to the hall and to eat lunch", first, second).result == "supported"

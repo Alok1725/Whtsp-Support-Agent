@@ -22,7 +22,7 @@ graph LR
     respond -->|rejected twice| escalate
 ```
 
-The model returns quotes and an answer as JSON. `check` (`app/rag/grounding.py`) uses no LLM: every quote must be in the source it names, word for word, and every number in the answer must come from a quote or from the question. It cannot detect a wrong conclusion drawn from a real quote.
+The model returns quotes and an answer as JSON. `check` (`app/rag/grounding.py`) uses no LLM: every quote must be in the source it names, word for word (or cut by its border and complete in the overlapping next one), and every number in the answer must come from a quote or from the question. It cannot detect a wrong conclusion drawn from a real quote.
 
 If a step fails, the user is told that the bot is unavailable, and the message is stored as failed.
 
@@ -130,7 +130,7 @@ The 40 questions held back until then, twice for each version. The rule was fixe
 | Answered although it should have refused | 0 | 0 | 0 | 0 |
 | Share of the evidence found | 1.00 | 1.00 | 0.92 | 0.98 |
 
-**Hybrid search met the rule, but not by finding better passages.** The difference is two questions (p = 0.50). In both, the bot's own check rejected correct answers, because the model copied a sentence correctly and named the overlapping neighbour passage as its source. Hybrid search avoided most of that by a different order of the passages. Repairing the check is the next improvement, and will probably make the two equal. Follow-ups still use vector search, which was better there.
+**Hybrid search met the rule, but not by finding better passages.** The difference is two questions (p = 0.50). In both, the bot's own check rejected correct answers, because the model copied a sentence correctly and named the overlapping neighbour passage as its source. Hybrid search avoided most of that by a different order of the passages. The check has been repaired since then, so the two are probably equal now; that needs new questions to measure. Follow-ups still use vector search, which was better there.
 
 Method, all numbers and limits: [evaluation report](docs/EVALUATION.md).
 

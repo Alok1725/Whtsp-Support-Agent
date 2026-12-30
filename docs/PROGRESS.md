@@ -30,6 +30,7 @@ _Last updated: 2026-12-30_
 | 4.2 LLM judge, checked against a person | 2026-12-28 | `evaluation/judge.py` (Groq, `openai/gpt-oss-120b`), `evaluation/human.py`, 40 replies graded by a person, half of them broken on purpose. Judge on the test half: 10 of 10 bad replies caught, 1 false alarm |
 | 4.2b Improvement before the comparison | 2026-12-29 | **The bot gives the model five passages instead of three.** `evaluation/compare.py`, 24 new questions, two more judge providers, a person's review of flagged replies. Two prompt changes measured and not used. More ways to ask for a person are recognised |
 | 4.3 The searches compared by replies (**completes Phase 4**) | 2026-12-30 | `evaluation/searches.py`, [evaluation report](EVALUATION.md). **The bot uses hybrid search for questions on their own**, vector search for follow-ups (`app/rag/retriever.py`). Found on the way: the quote check rejects correct answers when chunks overlap |
+| Repair of the quote check | 2026-12-30 | `app/rag/grounding.py`: a sentence cut by the border of a chunk counts if the overlapping neighbour completes it |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
@@ -45,7 +46,7 @@ The four versions on the 40 held-back questions, two runs each (4.3). Full table
 | False answers / false refusals | 0 / 4 | 0 / 0 | 0 / 3 | 0 / 0 |
 | Recall | 1.00 | 1.00 | 0.92 | 0.98 |
 
-Rule fixed in advance: met by hybrid search. The evidence is weak (two questions, p = 0.50), and the cause is a flaw in the quote check, not better passages.
+Rule fixed in advance: met by hybrid search. The evidence is weak (two questions, p = 0.50), and the cause was a flaw in the quote check, not better passages. The check has been repaired since then (ADR-022).
 
 Three passages against five (4.2b), 64 questions, two runs each. "Wrong" means: rejected by the rules, or flagged by the judge and confirmed by a person, or marked by the person among the unflagged ones:
 
@@ -123,7 +124,7 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 
 ## Pending
 
-- Repair of the quote check, then a new comparison of vector and hybrid search on new questions
+- A new comparison of vector and hybrid search with the repaired quote check, on new questions
 - Phase 5: Security and guardrails
 - Phase 6: Optional enhancements (only if a measured need exists)
 - Phase 7: Docker, deployment, documentation
@@ -246,10 +247,15 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-30 | The two deciding questions, five more times per search | Refused: vector 3 and 5 of 5, hybrid 1 and 0 of 5. Every rejected quote was correct and stood in another passage |
 | 2026-12-30 | Eleven faults put into the new `Retriever` and its use on purpose | All 11 caught |
 | 2026-12-30 | `python -m pytest -q`, in two parallel halves | 1,132 passed, 7 deselected |
+| 2026-12-30 | Repaired quote check: recorded replies; every sentence under every chunk's name | 32 of 32 pass (21 were rejected); 22,011 pairs, 103 newly accepted, all cut at the border |
+| 2026-12-30 | `python -m evaluation.answers`: hybrid search, repaired check, development half, one run | 39 of 40 correct, 0 false answers, 0 false refusals, no second attempts; median 2.1 s, longest 39 s |
+| 2026-12-30 | The two deciding questions of 4.3, three more times per search | 12 of 12 answered at the first attempt |
+| 2026-12-30 | Sixteen faults put into the new check on purpose | 12 caught; tests added for the other 4, now caught |
+| 2026-12-30 | `python -m pytest -q`, in two parallel halves | 1,140 passed, 7 deselected |
 
 ## Known issues
 
-- **The quote check rejects correct answers (4.3).** Chunks overlap, so a sentence can be cut in one passage and complete in the next. The model sometimes copies the complete one and names the other passage; `app/rag/grounding.py` looks only there, and the bot refuses after two tries. Planned: accept a quote from any passage the model was given, and name the right one.
+- ~~The quote check rejects correct answers if a sentence is cut by the border of a chunk (4.3).~~ **Resolved on 2026-12-30:** overlapping neighbours are read as one text (ADR-022).
 - "This is not helping. Give me a human." isn't recognised as a request for a person (4.3).
 - **WhatsApp replies are not delivered:** Meta requires business verification with business documents before the account may send (error 131031). Receiving works. Telegram is used for real replies instead.
 - Telegram messages are answered one at a time, about 2 s each, so a slow answer delays the next user.
@@ -324,3 +330,4 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | Hybrid search built and measured, not used by the bot until 4.3 | See ADR-017 in DECISIONS.md |
 | Replies graded by rules: behaviour first, then required facts | See ADR-018 in DECISIONS.md |
 | Hybrid search for questions on their own, vector search for follow-ups | See ADR-021 in DECISIONS.md |
+| A quote cut by the border of a chunk counts if its overlapping neighbour completes it | See ADR-022 in DECISIONS.md |

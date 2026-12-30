@@ -2,7 +2,7 @@
 
 _Milestone 4.3. Method and rules written on 2026-12-29, before the first question was asked._
 
-**Result:** Hybrid search gave 2 wrong replies of 80, the bot's vector search 6. That meets the rule fixed in advance, so the bot now uses hybrid search. **But it didn't win by finding better passages.** Both searches found all the evidence. The whole difference is two questions, on which our own answer check rejected correct answers; hybrid search happened to avoid most of these rejections. Once the check is repaired, the two will probably be equal.
+**Result:** Hybrid search gave 2 wrong replies of 80, the bot's vector search 6. That meets the rule fixed in advance, so the bot now uses hybrid search. **But it didn't win by finding better passages.** Both searches found all the evidence. The whole difference is two questions, on which our own answer check rejected correct answers; hybrid search happened to avoid most of these rejections. The check was repaired after this comparison, so the two are probably equal now. That hasn't been measured.
 
 ## Question
 
@@ -119,7 +119,8 @@ In every rejected reply the quote was correct and stood complete in another of t
 
 - The bot uses hybrid search for questions on their own: the rule was fixed to be followed, no question got worse, and it costs about 2 ms and no quota.
 - **Follow-ups keep vector search.** This test contained none. In a separate check of the passages, hybrid search lost the evidence after 6 of 56 changes of topic, vector search after none; both found it for 5 of 5 follow-ups.
-- Next: accept a quote that stands in any of the passages the model was given, and name the passage where it really is. Then compare again, on new questions.
+- **The check was repaired on the same day ([ADR-022](DECISIONS.md)).** Overlapping neighbours are now read as one text. All 32 replies recorded in the repetition above pass, and both questions were answered in 12 of 12 new tries, 6 with each search. On the 40 development questions the bot had 39 correct replies, no false answers and no false refusals (one run). All numbers in the tables were measured **before** the repair.
+- Next: compare vector and hybrid search again, on new questions.
 
 ## Limits
 
