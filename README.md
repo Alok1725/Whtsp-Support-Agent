@@ -2,7 +2,7 @@
 
 A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with hybrid search in PostgreSQL: vector search (pgvector) and full-text search, fused with Reciprocal Rank Fusion. It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
 
-> **Status:** early development. Phases 0 (fundamentals), 1 (backend), 2 (workflow), 3 (search evaluation) and 4 (evaluation of the replies) are complete. The bot answers questions from the documents, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says so, and a person can take over: the case is saved, and staff answer it through protected endpoints. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status:** early development. Phases 0 (fundamentals), 1 (backend), 2 (workflow), 3 (search evaluation), 4 (evaluation of the replies) and 5 (security) are complete. The bot answers questions from the documents, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says so, and a person can take over: the case is saved, and staff answer it through protected endpoints. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. See [docs/PROGRESS.md](docs/PROGRESS.md).
 > This README grows as each feature is actually built and tested.
 
 ## How a message is answered
@@ -14,7 +14,8 @@ graph LR
     message --> validate
     validate -->|/start, sticker, too long| fixed[fixed reply]
     validate --> classify
-    classify -->|greeting, thanks| fixed
+    classify -->|greeting, thanks, /privacy, /delete| fixed
+    classify -->|deletion confirmed| erase
     classify -->|wants a human| escalate
     classify -->|question, daily limit reached| refuse
     classify -->|question| retrieve --> prepare --> generate --> check
@@ -31,7 +32,13 @@ If a step fails, the user is told that the bot is unavailable, and the message i
 
 Follow-ups such as "And on Sunday?" are understood. The inbox loads the same user's last three questions and replies from the last 30 minutes. Two vector searches are merged: the message alone, and the message with the two previous questions in front. Earlier replies help to understand the question, but never count as evidence.
 
-Messages older than 30 days are deleted at startup and once a day, with their answers and resolved cases. The conversation of a user with an unfinished case is kept.
+## Personal data
+
+- **Kept for 30 days:** messages, replies and resolved cases are deleted after that. The conversation of a user with an unfinished case is kept until it is closed.
+- **Deleted on request:** a user sends `/delete` and confirms. Their messages, the replies and their cases are deleted at once. For about a day, the bot keeps when they wrote, but not what, because the limits count it.
+- **Explained in the chat:** `/privacy` says what is stored, who can read it, and that questions go to Google.
+
+What this doesn't reach, and what is missing before real use: [threat model](docs/SECURITY.md#personal-data).
 
 ## Limits
 

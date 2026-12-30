@@ -33,12 +33,13 @@ _Last updated: 2026-12-30_
 | Repair of the quote check | 2026-12-30 | `app/rag/grounding.py`: a sentence cut by the border of a chunk counts if the overlapping neighbour completes it |
 | 5.1 Threat model and limits | 2026-12-30 | [SECURITY.md](SECURITY.md). `app/services/limits.py`: messages per minute and questions per day of a user, calls per day of the bot; node `refuse`, migration 0011 |
 | 5.2 Prompt injection | 2026-12-30 | 66 attacks and honest questions, `python -m evaluation.attacks`. Contacts and every sentence of an answer are checked, invisible characters removed, `scripts.ingest` stops at suspicious sentences. Held-back attacks that reached the user: 8 of 40 before, 3 of 40 after |
+| 5.3 Data protection (**completes Phase 5**) | 2026-12-30 | `/delete` and `/privacy`; on request, text is erased at once and the rows are deleted a day later, so that the limits still hold (`app/services/retention.py`, node `erase`, migration 0012). PostgreSQL logs no rows or statements. Final [security report](SECURITY.md) |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 5, security: 5.1 and 5.2 are complete.** Next: 5.3, data protection. The attacks and their results: [SECURITY.md](SECURITY.md#prompt-injection-measured).
+**Phase 5, security, is complete.** Threats, controls, measured attacks, personal data and what is missing before real use: [SECURITY.md](SECURITY.md).
 
 The four versions on the 40 held-back questions, two runs each (4.3). Full tables and method: [EVALUATION.md](EVALUATION.md).
 
@@ -126,7 +127,6 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 
 ## Pending
 
-- 5.3: users delete their own data, message text in PostgreSQL's log, security report
 - Phase 6: Optional enhancements (only if a measured need exists)
 - Phase 7: Docker, deployment, documentation
 
@@ -265,6 +265,11 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-30 | `python -m evaluation.answers --run 2`, with the new checks | 38 of 40 correct (39 before), 0 false answers, 0 false refusals, 1 second attempt; median 4.0 s, longest 68 s. The new error was a first answer that the checks accepted |
 | 2026-12-30 | Forty-five faults put into the checks, ingestion and the attack runner on purpose | 10 of 43 missed at first. Two were real gaps (`t.me/...` and `@name` weren't contacts, "close" and "closes" weren't one word); repaired, tests added, now all caught |
 | 2026-12-30 | Real phone with Telegram (5.2) | Nine messages: 4 honest questions right, 5 attacks answered with "not found". The model obeyed none, so the new checks weren't needed. One reply took 36 s; no message text in the log |
+| 2026-12-30 | `python -m pytest`, in two parallel parts (5.3) | 1,339 passed: 1,178 without the database, 161 with it |
+| 2026-12-30 | Faults put in on purpose (5.3) | 44: 35 caught at first; after six new or stricter tests and two simplifications, all but one, which changes only the speed |
+| 2026-12-30 | Cost of a deletion, 34,000 stored messages | Median 12 ms for a user with 100 messages; the hourly job 18 ms |
+| 2026-12-30 | PostgreSQL's log during the integration tests | Error lines only, no rows and no statements |
+| 2026-12-30 | Real phone with Telegram (5.3) | Eight messages: a look-alike question wasn't taken for a deletion, "delete" after another message asked again, then 55 messages were erased. Afterwards no text was left in them, the bot had no memory of the earlier question, and the other channel's messages were untouched |
 | 2026-12-30 | `python -m pytest -q`, in two parallel halves | 1,253 passed, 7 deselected |
 
 ## Known issues
@@ -297,8 +302,10 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - Not yet seen with the real Meta: duplicate or out-of-order deliveries. Tests cover both.
 - Meta's temporary access token expires within hours. Longer use needs a system user token.
 - `failed` messages are not retried automatically, and recovery runs only at startup.
-- PostgreSQL's own log prints the values of a row that it rejects, which can include message text. Seen with test data; to be handled before real use (Phase 5).
-- ~~Stored messages are never deleted.~~ **Resolved in 2.4:** deleted after 30 days. Users can't request deletion themselves yet (Phase 5).
+- ~~PostgreSQL's own log prints the values of a row that it rejects.~~ **Resolved in 5.3.** An error line itself can still quote a value.
+- After a deletion, old bytes stay in PostgreSQL's files until `VACUUM`, and in the write-ahead log for a while (5.3, measured). Disk encryption is needed before real use.
+- Google's terms forbid personal data on the free tier and services that people under 18 are likely to use (5.3).
+- ~~Stored messages are never deleted.~~ **Resolved in 2.4:** deleted after 30 days. Users can delete their data themselves since 5.3.
 - Hybrid search isn't used for follow-ups: with the best two of each search it loses the passage after some changes of topic (4.3).
 - Several follow-ups in a row without a subject can lose their topic: the search uses only the last two questions.
 - A question with context embeds two texts, so 500 questions use the whole daily embedding quota.
@@ -351,3 +358,4 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | A quote cut by the border of a chunk counts if its overlapping neighbour completes it | See ADR-022 in DECISIONS.md |
 | Limits counted in PostgreSQL, answered if counting fails, no lockout for wrong staff keys | See ADR-023 in DECISIONS.md |
 | Prompt injection limited by checking the answer in code, not by a better prompt or a second model | See ADR-024 in DECISIONS.md |
+| On request: erase the text at once, delete the rows a day later | See ADR-025 in DECISIONS.md |

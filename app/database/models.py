@@ -130,6 +130,8 @@ class InboundMessage(Base):
     human_offered: Mapped[bool] = mapped_column(server_default=false())  # In the reply.
     # Refused because of this limit; see services/limits.py. "ignored" then means: silently.
     limited: Mapped[str | None] = mapped_column(Text)
+    # Emptied because the user asked for it. Deleted a day later; see services/retention.py.
+    erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Why sending failed. The code is missing if the channel didn't give one.
     failure_code: Mapped[int | None]
     failure_reason: Mapped[str | None] = mapped_column(Text)

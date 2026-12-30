@@ -2,7 +2,12 @@
 
 What can go wrong with this bot, what stops it, which test shows that, and what is still open. It is a portfolio project that runs on one computer with made-up data; the last section lists what is missing before real use.
 
-_State: 2026-12-30, milestone 5.2. The handling of personal data is next and is marked as open below._
+_State: 2026-12-30, milestone 5.3, the end of Phase 5 (security)._
+
+**In short:**
+- **Works:** forged and repeated deliveries, floods, other users' conversations, SQL injection, secrets in logs, and deleting a user's data. Each has tests; 256 tests carry the mark `security`.
+- **Reduced, not solved:** prompt injection. 3 of 40 held-back attacks still reached the user, and a false sentence in a document is believed if it sounds like a rule.
+- **Not ready for real students:** see [Before real use](#before-real-use). The most important points are the LLM provider's terms, encryption, one shared staff key and too many database rights.
 
 ## What is protected
 
@@ -37,7 +42,7 @@ The numbers LLM01 to LLM10 are those of the [OWASP Top 10 for LLM applications, 
 | **Reading another user's conversation** (LLM02) | Memory is selected by channel and sender in SQL; the model has no way to ask for more | `integration/test_history.py` | Done |
 | **Guessing the staff key** | At least 16 characters, compared in constant time; without a key the endpoints don't exist | `api/test_admin.py`, `unit/core/test_config.py` | Done; [no lockout on purpose](#why-wrong-staff-keys-lock-nobody-out) |
 | **SQL injection** | Values are always parameters; search words are never parsed as search operators | `integration/test_database.py`, `integration/test_keywords.py` | Done |
-| **Secrets or messages in logs and errors** (LLM02) | Secrets have a type that hides them; logs hold our own row IDs and never text; errors answer with a generic 500 | `unit/core/`, `api/test_request_context.py`, `unit/telegram/test_client.py` | Application log done. **Open: PostgreSQL's own log** (5.3) |
+| **Secrets or messages in logs and errors** (LLM02) | Secrets have a type that hides them; logs hold our own row IDs and never text; errors answer with a generic 500 | `unit/core/`, `api/test_request_context.py`, `unit/telegram/test_client.py`, `integration/test_erasure.py` | Done. PostgreSQL's log no longer holds rows or statements, but [an error line can still quote a value](#personal-data) |
 | **Forged log lines** | JSON logging escapes line breaks | `unit/core/test_logging.py` | Done |
 | **Instructions hidden in a question or document** (LLM01) | Sources, earlier messages and the question are escaped and separated; quotes, contacts, numbers and every sentence of the reply are checked by code; invisible characters are removed | `unit/rag/test_prompt.py`, `unit/rag/test_grounding.py`, `unit/core/test_text.py`, [40 attacks](#prompt-injection-measured) | Reduced, not solved: 3 of 40 still reached the user. **Open: false sentences in documents** |
 | **The model does something it shouldn't** (LLM03) | It has no tools. It returns text; code decides what is sent, saved or passed on to staff | `unit/workflow/test_graph.py` | Done |
@@ -47,7 +52,9 @@ The numbers LLM01 to LLM10 are those of the [OWASP Top 10 for LLM applications, 
 | **Dangerous output** (LLM10) | Replies are sent as plain text, never run and never shown as HTML | `unit/rag/test_grounding.py` | Done |
 | **A harmful package** (LLM04) | Exact versions of the direct dependencies | | **Open: indirect ones aren't pinned, no vulnerability scan** (Phase 7) |
 | **User data sent where it shouldn't go** | LangSmith tracing is switched off in code; Gemini is asked not to store requests | `unit/workflow/test_graph.py` | Questions still go to Google, so made-up data only |
-| **Personal data kept too long** | Deleted after 30 days, except unfinished cases | `integration/test_history.py` | **Open: users can't delete their data themselves** (5.3) |
+| **Personal data kept too long** | Deleted after 30 days, except unfinished cases; users can delete theirs at any time | `integration/test_history.py`, `integration/test_erasure.py` | Done, see [below](#personal-data) |
+| **Deleting someone else's data, or tricking the bot into it** | Rules decide, never the model. The user is the one the channel names, and must confirm right after the question | `integration/test_erasure.py`, `unit/workflow/test_graph.py` | Done |
+| **Getting around the limits by deleting** | The last 24 hours are emptied, not deleted, so they still count | `integration/test_erasure.py` | Done |
 
 Run them with `python -m pytest -m "security and not live"`. Not every test above carries that mark; the default `python -m pytest` runs all of them.
 
@@ -111,6 +118,41 @@ The model obeys as often as before; the code stops the result. The rule for keep
 python -m evaluation.attacks held_back --label after   # shows the saved results
 ```
 
+## Personal data
+
+| What | Where | How long | Who can read it |
+|---|---|---|---|
+| Messages, replies, the model's raw answers with quotes and sources | PostgreSQL | 30 days; longer while the staff have an unfinished case | whoever has the database |
+| Chat ID or phone number (also inside message IDs) | PostgreSQL | the same | the same. The staff endpoints don't show it |
+| Cases and staff replies, with up to 30 messages of the conversation | PostgreSQL | as long as the message that opened the case | whoever has the staff key |
+| The question and up to three earlier ones with their answers | sent to Google | decided by Google. We ask it not to store them (`store=False`), but on the free tier it may use them for its products, and people may read them | Google |
+| The chat itself | Telegram or WhatsApp | decided by the user and the app | the user and the app |
+| Row numbers, times, results | application log | until the log is deleted | whoever runs the server. No text, no user IDs |
+
+**What a user can do.** `/privacy` explains this in the chat. `/delete`, or a sentence such as "delete my data", asks for a confirmation and then deletes. Neither uses the model, and no limit blocks them, except the one for messages per minute. [Telegram's terms](https://telegram.org/tos/bot-developers) (section 4.2) require deletion on request.
+
+**What deleting does,** in one transaction:
+
+| | At once | Within about 25 hours |
+|---|---|---|
+| Text of messages, replies, raw answers, quotes, sources, failure reasons | gone | |
+| Cases, also open ones | gone | |
+| Messages older than 24 hours | gone | |
+| Newer ones: chat ID, message IDs, times, kind of message, number of calls and tokens | kept | gone |
+
+- **Why anything is kept:** the limits count stored messages. If they were deleted, "ask 50 questions, delete, ask again" would use up everyone's quota. The message ID also stops a repeated delivery from being answered again. The reply tells the user about this.
+- **Honest or silent, never wrong:** "Done" is sent only after the transaction. If it fails, the bot says so. After a crash in between, the deletion is repeated and then confirmed. A reply that was being written meanwhile is not saved.
+- **It costs** about 12 ms for a user with 100 messages, measured with 34,000 stored messages.
+
+**What deleting doesn't reach:**
+- The same person's messages on the other channel. The bot can't know that a Telegram chat and a WhatsApp number belong together, so they must ask in both.
+- What Google, Telegram or Meta have received.
+- **Traces on disk.** PostgreSQL marks old row versions as dead and overwrites them later. In a test, the text was still in the table's file until `VACUUM`, and in the write-ahead log after that. No query finds it, but somebody with the disk could. That needs an encrypted disk. There are no backups yet; they would need their own time limit.
+- A WhatsApp delivery report that arrives more than a day later. It holds a message ID, no text, and goes after 30 days.
+- **A user can also delete evidence,** for example of abuse towards the staff. That was accepted: a helpdesk isn't an archive.
+
+**PostgreSQL's own log.** By default, a statement that fails is logged with its whole row (`Failing row contains (…)`) and its SQL. `docker-compose.yml` switches both off, and a test checks the running server. The error line itself stays, and some errors quote a value (`invalid input syntax for type integer: "…"`). In the log before the change, none of the stored messages was found. The price is less detail when looking for a bug.
+
 ## Why wrong staff keys lock nobody out
 
 A lockout protects short passwords that people choose. This key is random and has at least 16 characters. With only hexadecimal digits that is 16^16, about 1.8 × 10^19 possibilities: at 1,000 attempts a second, trying half of them takes about 290 million years. A lockout would stop no realistic attack, but it would create one: anybody could send wrong keys until the staff can't reach their cases. The setting checks the length, not whether the key is random, so generate it: `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
@@ -123,5 +165,7 @@ Missing for a real college, besides the open points above:
 - **The application connects to PostgreSQL as its superuser.** It needs a role that can only read and write its own tables.
 - **HTTPS, a proxy with request limits, encrypted backups** (Phase 7).
 - **`APP_ENV=production`.** It is the default; `development` shows `/docs` to everyone who can reach the server.
-- **A contract with the LLM provider** that allows personal data. The free tier isn't meant for it.
+- **Another agreement with the LLM provider.** [Google's terms](https://ai.google.dev/gemini-api/terms) say: "Do not submit sensitive, confidential, or personal information to the Unpaid Services." They also forbid services that people under 18 are likely to use, which a college must check.
+- **Encryption of the stored data.** Telegram's terms (section 4.4) require it "at rest", with the key kept elsewhere. Here it depends on the computer's disk encryption.
+- **A privacy policy written by someone who knows the law,** instead of the short text of `/privacy`. The law may also demand that some records are kept.
 - **A look by someone else.** The author wrote the bot, the threats and the tests.

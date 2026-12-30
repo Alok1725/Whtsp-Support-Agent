@@ -7,7 +7,15 @@ narrow on purpose. What they miss counts as a question, which only costs a searc
 import re
 from typing import Literal
 
-Intent = Literal["greeting", "thanks", "human_request", "question"]
+Intent = Literal[
+    "greeting",
+    "thanks",
+    "human_request",
+    "privacy",
+    "delete_request",
+    "delete_confirmed",  # Only after our question; see `confirms_deletion`.
+    "question",
+]
 
 _GREETING = re.compile(r"hi+|hello+|hey+|namaste|good (morning|afternoon|evening)")
 _THANKS = re.compile(r"thanks|thank you|thankyou|thx|ty")
@@ -37,19 +45,56 @@ _DECLINED = re.compile(
 
 _YES = re.compile(r"(yes|yeah|yep|yup|sure|haan)( (please|sure|do|sir|madam))*")
 
+# The user's own data. Always the whole message: "delete my hostel application" is a
+# question. A request only leads to our question, so it may be a little generous.
+_DATA = r"(data|information|info|details|messages?|conversations?|chats?|chat history|history)"
+_DELETE_REQUEST = re.compile(
+    r"((please|can you|could you|i want to|i want you to|how (do|can) i) )*"
+    r"(delete|((delete|erase|remove|clear) "
+    rf"((all|of|my|this|our|stored|personal) )*({_DATA}|everything)|forget me)"
+    r"( (about|of) me)?)( (please|now))*"
+    # Hinglish: "mera data delete karo".
+    rf"|(mera|mere|meri) ((sab|saara|saare|saari|sara|sare|sari) )?{_DATA} delete"
+    r"( (kar|karo|kardo|do|dijiye|please))*"
+)
+_PRIVACY = re.compile(
+    r"privacy( policy)?"
+    rf"|what( {_DATA})? do you (store|keep|save|know|collect|have) (about|of) me"
+    rf"|do you (store|keep|save) my {_DATA}"
+)
+_CONFIRM_DELETION = re.compile(
+    rf"(({_YES.pattern}) )?(delete|confirm)( (it|all|everything|my data|please|now))*"
+)
+
 
 def accepts_offer(text: str) -> bool:
     """Whether the whole message is a yes. "ok" is not: it can mean "I see"."""
-    return _YES.fullmatch(" ".join(re.findall(r"\w+", text.lower()))) is not None
+    return _YES.fullmatch(_words(text)) is not None
+
+
+def confirms_deletion(text: str) -> bool:
+    """Whether the whole message says yes to deleting everything."""
+    # The request itself, sent twice in a hurry, confirms nothing.
+    if text.strip().startswith("/") or _words(text) in ("delete my data", "delete everything"):
+        return False
+    return accepts_offer(text) or _CONFIRM_DELETION.fullmatch(_words(text)) is not None
 
 
 def classify(text: str) -> Intent:
-    words = " ".join(re.findall(r"\w+", text.lower()))
+    words = _words(text)
     if _HUMAN_REQUEST.search(_DECLINED.sub(" ", words)):
         return "human_request"
+    if _DELETE_REQUEST.fullmatch(words):
+        return "delete_request"
+    if _PRIVACY.fullmatch(words):
+        return "privacy"
     core = " ".join(_FILLER.sub(" ", words).split())
     for pattern, intent in ((_GREETING, "greeting"), (_THANKS, "thanks")):
         # The whole message, so "Hi, when do the gates close?" stays a question.
         if re.fullmatch(rf"({pattern.pattern})( ({pattern.pattern}))*", core):
             return intent
     return "question"
+
+
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"\w+", text.lower()))

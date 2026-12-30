@@ -49,6 +49,7 @@ class Limit:
 class Context:
     turns: Sequence[Turn] = field(default_factory=tuple)  # Oldest first.
     human_offered: bool = False  # In the reply just before this message.
+    deletion_asked: bool = False  # That reply asked: really delete your data?
     limit: Limit | None = None  # No more questions for now. Everything else is free.
 
 
@@ -72,13 +73,19 @@ async def recent_context(
         # The first paragraph is the answer. Sources and notes follow it.
         Turn(row.body, row.reply_text.split("\n\n")[0])
         for row in earlier
+        # An emptied message has no body, so it is left out here.
         if row.intent == "question"
         and row.status == "answered"
         and row.limited is None
         and row.body
         and row.reply_text
     ]
+    last = earlier[0] if earlier else None
     return Context(
         turns=tuple(reversed(turns[:MAX_TURNS])),
-        human_offered=bool(earlier) and earlier[0].human_offered,
+        human_offered=last is not None and last.human_offered,
+        # "answered": the user has seen the question.
+        deletion_asked=last is not None
+        and last.intent == "delete_request"
+        and last.status == "answered",
     )

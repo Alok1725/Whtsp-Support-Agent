@@ -25,5 +25,6 @@ class State(TypedDict, total=False):
     answer: Answer  # respond
     escalation: EscalationReason  # escalate
     limited: LimitKind  # refuse
+    erase: bool  # erase
     reply_text: str  # Whichever node ends the run. Missing: send nothing.
     failure: Failure  # on_failure

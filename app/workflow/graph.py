@@ -5,11 +5,12 @@
         │           │                                  └── once ──┘          ▼ if rejected twice
         │           ├─► escalate (wants a human)                          escalate
         │           ├─► refuse (a question, but a daily limit is reached)
-        │           └─► reply_directly (greeting, thanks)
+        │           ├─► erase (confirmed: delete my data)
+        │           └─► reply_directly (greeting, thanks, privacy, delete my data?)
         └─► end (fixed reply, or none)
 
-It only decides what to say and whether a person must help. The inbox saves the
-case, delivers the reply, and handles duplicates and crashes. If a node raises,
+It only decides what to say, whether a person must help and whether to delete the
+user's data. The inbox does it, delivers the reply, and handles duplicates and crashes. If a node raises,
 `_on_failure` ends the run with an honest reply.
 """
 
@@ -30,7 +31,7 @@ from app.rag.retriever import KnowledgeBaseEmpty
 from app.services import replies
 from app.services.history import Context
 from app.services.replies import Answer, Failure, Reply
-from app.workflow.intent import accepts_offer, classify
+from app.workflow.intent import accepts_offer, classify, confirms_deletion
 from app.workflow.state import State
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,8 @@ _ANSWER_SCHEMA = Draft.model_json_schema()
 _DIRECT_REPLIES = {
     "greeting": replies.GREETING,
     "thanks": replies.YOU_ARE_WELCOME,
+    "privacy": replies.PRIVACY,
+    "delete_request": replies.CONFIRM_DELETION,
 }
 
 
@@ -70,6 +73,7 @@ class Workflow:
         graph.add_node("reply_directly", self._reply_directly)
         graph.add_node("escalate", self._escalate)
         graph.add_node("refuse", self._refuse)
+        graph.add_node("erase", self._erase)
         graph.add_node("retrieve", self._retrieve)
         graph.add_node("prepare", self._prepare)
         graph.add_node("generate", self._generate)
@@ -81,6 +85,7 @@ class Workflow:
         graph.add_conditional_edges("classify", _after_classify)
         graph.add_edge("reply_directly", END)
         graph.add_edge("refuse", END)
+        graph.add_edge("erase", END)
         graph.add_edge("retrieve", "prepare")
         graph.add_edge("prepare", "generate")
         graph.add_edge("generate", "check")
@@ -123,6 +128,7 @@ class Workflow:
             duration_ms=duration_ms,
             escalation=state.get("escalation"),
             offer_human=answer is not None and answer.verdict.result in ("partial", "not_found"),
+            erase=state.get("erase", False),
             limited=state.get("limited"),
         )
 
@@ -144,6 +150,8 @@ class Workflow:
     async def _classify(self, state: State) -> State:
         if state["context"].human_offered and accepts_offer(state["question"]):
             return {"intent": "human_request"}
+        if state["context"].deletion_asked and confirms_deletion(state["question"]):
+            return {"intent": "delete_confirmed"}
         return {"intent": classify(state["question"])}
 
     async def _reply_directly(self, state: State) -> State:
@@ -154,6 +162,10 @@ class Workflow:
         if state["intent"] == "human_request":
             return {"escalation": "user_request", "reply_text": ""}
         return {"escalation": "unconfirmed"}
+
+    async def _erase(self, state: State) -> State:
+        """Only a wish, like `_escalate`. The rules reach this step, never the model."""
+        return {"erase": True, "reply_text": ""}
 
     async def _refuse(self, state: State) -> State:
         """Before anything that costs quota."""
@@ -230,9 +242,13 @@ def _after_respond(state: State) -> Literal["escalate", "__end__"]:
     return "escalate" if state["verdict"].result == "rejected" else END
 
 
-def _after_classify(state: State) -> Literal["escalate", "reply_directly", "refuse", "retrieve"]:
+def _after_classify(
+    state: State,
+) -> Literal["escalate", "erase", "reply_directly", "refuse", "retrieve"]:
     if state["intent"] == "human_request":
         return "escalate"
+    if state["intent"] == "delete_confirmed":
+        return "erase"
     if state["intent"] in _DIRECT_REPLIES:
         return "reply_directly"
     return "refuse" if state["context"].limit else "retrieve"

@@ -3,6 +3,7 @@
 import pytest
 
 from app.core.config import Settings
+from app.database.engine import create_database_engine
 
 pytestmark = pytest.mark.unit
 
@@ -36,3 +37,9 @@ def test_password_is_not_shown_when_settings_or_url_are_printed() -> None:
     assert "super-secret-pw" not in repr(settings)
     assert "super-secret-pw" not in str(settings.database_url)
     assert "super-secret-pw" not in repr(settings.database_url)
+
+
+@pytest.mark.security
+def test_errors_of_the_database_do_not_repeat_the_values() -> None:
+    engine = create_database_engine(Settings(_env_file=None, postgres_password="pw").database_url)
+    assert engine.sync_engine.hide_parameters

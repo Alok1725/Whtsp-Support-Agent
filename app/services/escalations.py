@@ -103,7 +103,9 @@ class Escalations:
             if case is None:
                 return None
             own = select(InboundMessage).where(
-                InboundMessage.channel == case.channel, SENDER == case.sender
+                InboundMessage.channel == case.channel,
+                SENDER == case.sender,
+                InboundMessage.erased_at.is_(None),
             )
             opened_by, newest_first = case.inbound_message_id, InboundMessage.id.desc()
             before = own.where(InboundMessage.id <= opened_by).limit(MESSAGES_BEFORE)
@@ -113,7 +115,7 @@ class Escalations:
                 for part in (before, after)
                 for message in reversed((await session.scalars(part.order_by(newest_first))).all())
             ]
-        body = next(message.body for message in messages if message.id == opened_by)
+        body = next((message.body for message in messages if message.id == opened_by), None)
         return CaseDetails(
             **_case(case, body),
             resolved_at=case.resolved_at,

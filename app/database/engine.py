@@ -15,6 +15,7 @@ def create_database_engine(url: URL) -> AsyncEngine:
         max_overflow=5,  # Extra ones allowed during a burst.
         pool_timeout=CONNECT_TIMEOUT_SECONDS,  # Wait for a free connection.
         pool_pre_ping=True,  # Replace a connection the database has dropped.
+        hide_parameters=True,  # Errors must not repeat what users wrote.
         connect_args={
             "timeout": CONNECT_TIMEOUT_SECONDS,
             "command_timeout": QUERY_TIMEOUT_SECONDS,

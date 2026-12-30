@@ -32,6 +32,7 @@ from app.services.escalations import Escalations
 from app.services.history import Context, Limit, recent_context
 from app.services.limits import Limiter
 from app.services.replies import Answer, Reply, Responder
+from app.services.retention import clear, erase_user
 from app.whatsapp.payload import StatusUpdate
 
 logger = logging.getLogger(__name__)
@@ -171,11 +172,16 @@ class Inbox:
         # and would hold a database connection.
         result: dict[str, Any] = {"status": "ignored"}
         reply = None
+        erased = False
         try:
             reply = await self._reply(message)
             if reply is not None:
                 result |= {"intent": reply.intent, "limited": reply.limited}
-                note = await self._note(message, reply)
+                erased = reply.erase and await self._erase(message)
+                if reply.erase:
+                    note = replies.DELETED if erased else replies.NOT_DELETED
+                else:
+                    note = await self._note(message, reply)
                 text = "\n\n".join(part for part in (reply.text, note) if part)
             if reply is not None and text:
                 result |= {"status": "answered", "reply_text": text}
@@ -197,12 +203,19 @@ class Inbox:
             )
             result |= _failed(f"Unexpected error ({type(error).__name__}).")
 
+        this = InboundMessage.id == message_id
         async with self._sessions.begin() as session:
-            await session.execute(
-                update(InboundMessage).where(InboundMessage.id == message_id).values(**result)
+            saved = await session.execute(
+                update(InboundMessage)
+                .where(this)
+                .values(**result)
+                .returning(InboundMessage.id, InboundMessage.erased_at)
             )
-            if reply is not None and reply.answer is not None:
+            row = saved.one_or_none()  # None: the user deleted their data meanwhile.
+            if row and reply is not None and reply.answer is not None:
                 session.add(_record(message_id, reply.answer, reply.duration_ms))
+            if row and (erased or row.erased_at):
+                await clear(session, this)  # Don't bring back what was deleted.
         # Our own ID: the channels' message IDs contain a phone number or chat ID.
         logger.info(
             "message_processed",
@@ -263,6 +276,18 @@ class Inbox:
             )
             return replies.NOT_PASSED_ON if reply.escalation else None
         return None
+
+    async def _erase(self, message: InboundMessage) -> bool:
+        """Delete first, say so afterwards."""
+        try:
+            await erase_user(self._sessions, message)
+        except Exception as error:
+            logger.error(
+                "erasing_failed",
+                extra={"inbound_id": message.id, "error_type": type(error).__name__},
+            )
+            return False
+        return True
 
     async def _claim(self, message_id: int) -> InboundMessage | None:
         """Atomically mark a message as ours, or return None if it isn't available."""

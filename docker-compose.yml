@@ -4,6 +4,17 @@ name: whatsapp-support-agent
 services:
   db:
     image: pgvector/pgvector:1.0.0-pg18  # PostgreSQL 18 with pgvector 1.0.0
+    # Its log must not hold users' messages. By default, a failed statement logs the
+    # whole row (DETAIL) and the SQL (STATEMENT). An error line itself can still quote
+    # a value.
+    command:
+      - postgres
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_parameter_max_length=0
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-support}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
