@@ -1,8 +1,8 @@
 # AI-Powered WhatsApp Support Agent
 
-A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with vector search in PostgreSQL (pgvector). Hybrid search (vector and full-text search, fused with Reciprocal Rank Fusion) is built and measured too, but was not better on held-back questions, so the bot doesn't use it. It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
+A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with hybrid search in PostgreSQL: vector search (pgvector) and full-text search, fused with Reciprocal Rank Fusion. It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
 
-> **Status:** early development. Phases 0 (fundamentals), 1 (backend), 2 (workflow) and 3 (search evaluation) are complete; phase 4 (evaluation of the replies) is in progress. The bot answers questions from the documents with vector search in PostgreSQL, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says so, and a person can take over: the case is saved, and staff answer it through protected endpoints. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status:** early development. Phases 0 (fundamentals), 1 (backend), 2 (workflow), 3 (search evaluation) and 4 (evaluation of the replies) are complete. The bot answers questions from the documents, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says so, and a person can take over: the case is saved, and staff answer it through protected endpoints. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. See [docs/PROGRESS.md](docs/PROGRESS.md).
 > This README grows as each feature is actually built and tested.
 
 ## How a message is answered
@@ -28,7 +28,7 @@ If a step fails, the user is told that the bot is unavailable, and the message i
 
 ## Conversation memory
 
-Follow-ups such as "And on Sunday?" are understood. The inbox loads the same user's last three questions and replies from the last 30 minutes. Two searches are merged: the message alone, and the message with the two previous questions in front. Earlier replies help to understand the question, but never count as evidence.
+Follow-ups such as "And on Sunday?" are understood. The inbox loads the same user's last three questions and replies from the last 30 minutes. Two vector searches are merged: the message alone, and the message with the two previous questions in front. Earlier replies help to understand the question, but never count as evidence.
 
 Messages older than 30 days are deleted at startup and once a day, with their answers and resolved cases. The conversation of a user with an unfinished case is kept.
 
@@ -59,18 +59,19 @@ Hit@3 counts questions with at least one needed piece of evidence in the first t
 
 | Search | Hit@3, development half | Hit@3, held-back half | Recall@3, development half | Recall@3, held-back half |
 |---|---|---|---|---|
-| **Vector (used by the bot)** | 17/19 | 19/19 | 0.87 | **1.00** |
+| **Vector** | 17/19 | 19/19 | 0.87 | **1.00** |
 | Full-text | 15/19 | 14/19 | 0.71 | 0.71 |
 | Hybrid (weighted RRF) | 18/19 | 19/19 | 0.89 | 0.97 |
 
-The hybrid variant was chosen on the development half. The rule for using it was fixed before the held-back half was opened: a higher Recall@3 there. It was not met. Over all 38 questions both have a Recall@3 of 0.93 and win two questions each against the other. The set is small and self-written, and vector search was already perfect on the held-back half, so this doesn't show that hybrid search is useless for larger document collections.
+The hybrid variant was chosen on the development half. The rule for using it was fixed before the held-back half was opened: a higher Recall@3 there. It was not met. Over all 38 questions both have a Recall@3 of 0.93 and win two questions each against the other. The set is small and self-written, and vector search was already perfect on the held-back half, so it could show no gain. The replies were compared later, [with another result](#which-search-gives-the-best-replies).
 
 ## Measuring the replies
 
 `evaluation/answer_questions.json` holds 80 questions of ten types, checked by a person before the first run: facts, everyday wording, codes and typing errors, two documents, vague, unanswerable, off-topic and misleading ones. The bot's real workflow answers them, with the five best passages for the model, and rules grade the behaviour and the required facts:
 
 ```powershell
-python -m evaluation.answers           # about 40 chat calls; continues where it stopped
+python -m evaluation.answers                   # the bot; about 40 chat calls; continues where it stopped
+python -m evaluation.answers --search vector   # vector search, as in the table
 ```
 
 | Development half, 40 questions, two runs | |
@@ -104,7 +105,7 @@ The bot itself never calls the judge.
 
 Two of the new questions failed with three passages because their evidence was in fourth place. So the bot was measured with three and five passages on the same 64 questions, 24 of them new, twice each. Rules graded every reply, a judge flagged suspicious ones, and a person decided about the flagged ones without knowing which they were. The rule for switching was fixed before five passages were measured:
 
-| 128 replies each | 3 passages | 5 passages (used now) |
+| 128 replies each, vector search | 3 passages | 5 passages (used now) |
 |---|---|---|
 | **Something wrong** | 10 | **6** |
 | in 48 replies to the 24 new questions | 7 | 1 |
@@ -112,14 +113,34 @@ Two of the new questions failed with three passages because their evidence was i
 | Refused although the documents have the answer | 2 | 0 |
 | Tokens per reply | 636 | 888 |
 
-**This is a close result, not a proof.** Five passages find what three miss, but twice they mixed up similar courses in vague questions. Nearly identical replies sometimes got different verdicts. The person corrected three of 16 grades, two of them after seeing the result; as first graded it was 10 against 7. The 40 held-back questions will be the real test. Two changes of the prompt were measured first. The rules saw no difference, so the prompt stayed as it was; later the judge found that one of them repaired a dropped condition in one question, which is worth another test.
+**This is a close result, not a proof.** Five passages find what three miss, but twice they mixed up similar courses in vague questions. Nearly identical replies sometimes got different verdicts. The person corrected three of 16 grades, two of them after seeing the result; as first graded it was 10 against 7. On the 40 held-back questions it was a tie, 6 wrong each. Two changes of the prompt were measured first. The rules saw no difference, so the prompt stayed as it was; later the judge found that one of them repaired a dropped condition in one question, which is worth another test.
 
 ```powershell
 python -m evaluation.compare passages --judge cloudflare   # shows the saved comparison
 ```
 
+### Which search gives the best replies?
+
+The 40 questions held back until then, twice for each version. The rule was fixed before the first was asked: a version replaces the bot's search only with fewer wrong replies in both runs, at least three fewer in total, and no more false answers or false refusals.
+
+| 80 replies each | Vector (the bot before) | **Hybrid (used now)** | Full-text | Vector, 3 passages |
+|---|---|---|---|---|
+| **Wrong replies** | 6 | **2** | 8 | 6 |
+| Refused although the documents have the answer | 4 | 0 | 3 | 0 |
+| Answered although it should have refused | 0 | 0 | 0 | 0 |
+| Share of the evidence found | 1.00 | 1.00 | 0.92 | 0.98 |
+
+**Hybrid search met the rule, but not by finding better passages.** The difference is two questions (p = 0.50). In both, the bot's own check rejected correct answers, because the model copied a sentence correctly and named the overlapping neighbour passage as its source. Hybrid search avoided most of that by a different order of the passages. Repairing the check is the next improvement, and will probably make the two equal. Follow-ups still use vector search, which was better there.
+
+Method, all numbers and limits: [evaluation report](docs/EVALUATION.md).
+
+```powershell
+python -m evaluation.searches report   # shows the saved comparison
+```
+
 ## Documentation
 
+- [Evaluation report](docs/EVALUATION.md): which search gives the best replies
 - [Progress tracker](docs/PROGRESS.md): milestones, test log, decisions
 - [Decision records](docs/DECISIONS.md): why the main technical choices were made
 

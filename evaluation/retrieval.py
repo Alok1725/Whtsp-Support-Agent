@@ -36,7 +36,7 @@ from evaluation.questions import Question, load_questions
 from scripts.ingest import DOCUMENTS
 
 CACHE = Path(__file__).resolve().parents[1] / ".cache" / "query_vectors.json"
-DEPTH = 10  # Chunks looked at per question. The bot itself uses the first 3.
+DEPTH = 10  # Chunks looked at per question. The bot itself uses the first 5.
 
 Search = Callable[[str], Awaitable[list[Passage]]]
 
@@ -74,7 +74,7 @@ class QueryCache:
 def vector_search(
     sessions: async_sessionmaker[AsyncSession], llm: LanguageModel, cache: QueryCache
 ) -> Search:
-    """The search the bot uses today."""
+    """The search the bot used until 4.3, and still uses for follow-ups."""
 
     async def run(question: str) -> list[Passage]:
         vector = await cache.vector(llm, question)
@@ -85,7 +85,7 @@ def vector_search(
 
 
 def keyword_searcher(sessions: async_sessionmaker[AsyncSession]) -> Search:
-    """PostgreSQL full-text search. The bot doesn't use it (ADR-017)."""
+    """PostgreSQL full-text search. The bot uses it only together with vector search."""
 
     async def run(question: str) -> list[Passage]:
         async with sessions() as session:
@@ -97,7 +97,7 @@ def keyword_searcher(sessions: async_sessionmaker[AsyncSession]) -> Search:
 def hybrid_searcher(
     sessions: async_sessionmaker[AsyncSession], llm: LanguageModel, cache: QueryCache
 ) -> Search:
-    """Both searches, fused by rank."""
+    """Both searches, fused by rank: what the bot uses since 4.3."""
 
     async def run(question: str) -> list[Passage]:
         vector = await cache.vector(llm, question)

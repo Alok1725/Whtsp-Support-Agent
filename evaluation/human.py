@@ -17,6 +17,10 @@ from evaluation.judging import CRITERIA, RESULTS, Case, Grades, load_cases, pass
 from scripts.ingest import DOCUMENTS
 
 GRADES_FILE = RESULTS / "human-grades.json"
+HINT = (
+    "Details that nobody asked for may be missing. Example: \"When does the gym open?\" - \"At "
+    "6 AM.\" is correct and complete, even if the passage also says that you need sports shoes."
+)
 KEYS = "y = yes, n = no, m = more passages, b = back to the last reply, q = stop"
 
 
@@ -78,7 +82,7 @@ def _page(case: Case, texts: Mapping[str, str], number: int, total: int) -> str:
     ]
     more = "" if len(needed or case.passages) == len(case.passages) else "\n(m: more passages)"
     return "\n".join([
-        "", "=" * 78, f"Reply {number} of {total}      {KEYS}", "=" * 78,
+        "", "=" * 78, f"Reply {number} of {total}      {KEYS}", _wrap(HINT), "=" * 78,
         _passages(needed or case.passages, texts) + more,
         "", _wrap("A GOOD ANSWER: " + case.question.expected),
         "", _wrap("QUESTION: " + case.question.question),

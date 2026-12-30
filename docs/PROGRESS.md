@@ -1,6 +1,6 @@
 # Progress Tracker
 
-_Last updated: 2026-12-29_
+_Last updated: 2026-12-30_
 
 ## Completed milestones
 
@@ -29,12 +29,23 @@ _Last updated: 2026-12-29_
 | 4.1 Answer evaluation | 2026-12-28 | 80 manually checked questions, rule-based grading, `python -m evaluation.answers`. The bot: 38 of 40 on the development half, in both runs |
 | 4.2 LLM judge, checked against a person | 2026-12-28 | `evaluation/judge.py` (Groq, `openai/gpt-oss-120b`), `evaluation/human.py`, 40 replies graded by a person, half of them broken on purpose. Judge on the test half: 10 of 10 bad replies caught, 1 false alarm |
 | 4.2b Improvement before the comparison | 2026-12-29 | **The bot gives the model five passages instead of three.** `evaluation/compare.py`, 24 new questions, two more judge providers, a person's review of flagged replies. Two prompt changes measured and not used. More ways to ask for a person are recognised |
+| 4.3 The searches compared by replies (**completes Phase 4**) | 2026-12-30 | `evaluation/searches.py`, [evaluation report](EVALUATION.md). **The bot uses hybrid search for questions on their own**, vector search for follow-ups (`app/rag/retriever.py`). Found on the way: the quote check rejects correct answers when chunks overlap |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 4, evaluation.** 4.1, 4.2 and 4.2b are complete. Next: 4.3, the comparison of vector, keyword and hybrid search by final answers.
+**Phase 4, evaluation, is complete.** Next: Phase 5, security.
+
+The four versions on the 40 held-back questions, two runs each (4.3). Full tables and method: [EVALUATION.md](EVALUATION.md).
+
+| | Vector, 5 passages (before) | Hybrid, 5 (used now) | Full-text, 5 | Vector, 3 |
+|---|---|---|---|---|
+| **Wrong replies, of 80** | 6 | **2** | 8 | 6 |
+| False answers / false refusals | 0 / 4 | 0 / 0 | 0 / 3 | 0 / 0 |
+| Recall | 1.00 | 1.00 | 0.92 | 0.98 |
+
+Rule fixed in advance: met by hybrid search. The evidence is weak (two questions, p = 0.50), and the cause is a flaw in the quote check, not better passages.
 
 Three passages against five (4.2b), 64 questions, two runs each. "Wrong" means: rejected by the rules, or flagged by the judge and confirmed by a person, or marked by the person among the unflagged ones:
 
@@ -61,7 +72,7 @@ The bot's replies with three passages, development half (4.1; 40 questions, two 
 | Required facts given | 36 of 37 |
 | Time per reply | median 1.6 s, 90% within 5.7 s, longest 32.5 s and 33.6 s |
 
-38 of 40 has a 95% interval of about 83-99%. The other 40 questions stay unused until 4.3.
+38 of 40 has a 95% interval of about 83-99%. The other 40 questions were used in 4.3.
 
 The LLM judge against a person, test half (20 replies, 10 marked bad by the person; the same in two runs):
 
@@ -78,7 +89,7 @@ The decision of 3.3:
 
 | Search | Hit@3, development half | Hit@3, held-back half | Recall@3, development half | Recall@3, held-back half |
 |---|---|---|---|---|
-| **Vector (used by the bot)** | 17/19 | 19/19 | 0.87 | **1.00** |
+| **Vector** (the bot until 4.3) | 17/19 | 19/19 | 0.87 | **1.00** |
 | Full-text | 15/19 | 14/19 | 0.71 | 0.71 |
 | Hybrid (weighted RRF) | 18/19 | 19/19 | 0.89 | 0.97 |
 
@@ -112,7 +123,7 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 
 ## Pending
 
-- Phase 4: Evaluation framework (~~rule-based grading~~ → ~~LLM judge~~ → comparison of the searches)
+- Repair of the quote check, then a new comparison of vector and hybrid search on new questions
 - Phase 5: Security and guardrails
 - Phase 6: Optional enhancements (only if a measured need exists)
 - Phase 7: Docker, deployment, documentation
@@ -226,9 +237,20 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-29 | Real workflow with five passages, 2 questions that had failed before | Bus pass and certificate, prerequisite of EC-302: both right |
 | 2026-12-29 | Thirty-three faults put into the comparison, judge, grader, intents and saved grades on purpose | 31 caught. Two were missed (two replies to one question sharing a verdict, a wrong model name); tests added, now caught |
 | 2026-12-29 | `python -m pytest -q` | 1,094 passed, 7 deselected |
+| 2026-12-29 | `python -m evaluation.searches ask`: 40 held-back questions, four versions, two runs | 320 of 320 replies, no errors; 307 chat calls |
+| 2026-12-29 | Thirty-three faults put into the comparison on purpose | 24 caught by the unit tests, 2 more by the database tests; tests added for the other 7, now caught |
+| 2026-12-30 | `python -m evaluation.searches judge` (Groq) | 105 different answers judged, over two days because of the quota |
+| 2026-12-30 | A person graded 15 replies without knowing which were flagged | 2 of 5 flagged replies confirmed; 1 of 10 others marked wrong |
+| 2026-12-30 | Follow-ups, passages only: 56 changes of topic and 5 follow-ups | Vector 56 and 5, hybrid 50 and 5. Follow-ups keep vector search |
+| 2026-12-30 | Real workflow with hybrid search, 6 questions | 5 right; the pre-placement question was refused, because the quote check rejected a correct answer |
+| 2026-12-30 | The two deciding questions, five more times per search | Refused: vector 3 and 5 of 5, hybrid 1 and 0 of 5. Every rejected quote was correct and stood in another passage |
+| 2026-12-30 | Eleven faults put into the new `Retriever` and its use on purpose | All 11 caught |
+| 2026-12-30 | `python -m pytest -q`, in two parallel halves | 1,132 passed, 7 deselected |
 
 ## Known issues
 
+- **The quote check rejects correct answers (4.3).** Chunks overlap, so a sentence can be cut in one passage and complete in the next. The model sometimes copies the complete one and names the other passage; `app/rag/grounding.py` looks only there, and the bot refuses after two tries. Planned: accept a quote from any passage the model was given, and name the right one.
+- "This is not helping. Give me a human." isn't recognised as a request for a person (4.3).
 - **WhatsApp replies are not delivered:** Meta requires business verification with business documents before the account may send (error 131031). Receiving works. Telegram is used for real replies instead.
 - Telegram messages are answered one at a time, about 2 s each, so a slow answer delays the next user.
 - Anyone who finds the Telegram bot can use it, and so spend the daily LLM quota. Rate limiting is planned for Phase 5.
@@ -253,6 +275,7 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - `failed` messages are not retried automatically, and recovery runs only at startup.
 - PostgreSQL's own log prints the values of a row that it rejects, which can include message text. Seen with test data; to be handled before real use (Phase 5).
 - ~~Stored messages are never deleted.~~ **Resolved in 2.4:** deleted after 30 days. Users can't request deletion themselves yet (Phase 5).
+- Hybrid search isn't used for follow-ups: with the best two of each search it loses the passage after some changes of topic (4.3).
 - Several follow-ups in a row without a subject can lose their topic: the search uses only the last two questions.
 - A question with context embeds two texts, so 500 questions use the whole daily embedding quota.
 - Gemini free-tier quota is tight. Mitigations are recorded in ADR-002 and the decision table below.
@@ -263,7 +286,7 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - ~~Does a multi-text embedding call count as 1 request or N?~~ **Resolved 2026-12-25: per text** (the dashboard showed 10 after 8 + 2 texts). 1,000 RPD = 1,000 texts a day.
 - Fixed-size chunks can lose their heading: `course_catalogue#1` states a prerequisite without naming the course, and the model cited it. Studied in 0.4. 1.4 kept the same chunks so that its results could be compared; to be reconsidered with measurements in Phase 3 and 4.
 - Questions whose evidence is spread over documents can be answered incompletely: the transfer certificate question misses the library's part with three and with five passages.
-- The held-back retrieval questions have been used. The next decision about the search needs new, harder ones: vector search was already perfect on them, so they could show no gain.
+- All held-back questions have been used, those for the search (3.3) and those for the replies (4.3). The next decision about the search needs new, harder ones: vector search was already perfect on them, so they could show no gain.
 - The retrieval questions and the documents have the same author, contain no typing errors and no follow-ups, and are few. They show kinds of failure, not small improvements.
 - Out-of-scope questions still score high (0.643, against 0.720 for a correct chunk), so a similarity threshold is unreliable for abstention. Confirmed in 3.1: a limit that refuses all 3 unanswerable questions also refuses 8 of 19 answerable ones.
 - ~~Chat and embedding failures raise unrelated exception types.~~ **Resolved in 1.4:** `app/llm/gemini.py` turns all of them into `LLMError`. The Phase 0 scripts keep the old behaviour, including tracebacks for a blank question.
@@ -298,5 +321,6 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | Short-term memory with two merged searches; messages deleted after 30 days | See ADR-014 in DECISIONS.md |
 | Search measured on labelled questions, half of them held back; no score limit, no vector index | See ADR-015 in DECISIONS.md |
 | Full-text search in PostgreSQL: any word matches, codes stored as one word | See ADR-016 in DECISIONS.md |
-| Hybrid search built and measured, not used by the bot | See ADR-017 in DECISIONS.md |
+| Hybrid search built and measured, not used by the bot until 4.3 | See ADR-017 in DECISIONS.md |
 | Replies graded by rules: behaviour first, then required facts | See ADR-018 in DECISIONS.md |
+| Hybrid search for questions on their own, vector search for follow-ups | See ADR-021 in DECISIONS.md |

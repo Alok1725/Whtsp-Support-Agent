@@ -2,8 +2,8 @@
 
 Their scores are on different scales, so only the places count.
 
-The bot doesn't use this: on held-back questions it was not better than vector search
-alone (ADR-017). `python -m evaluation.retrieval --search hybrid` measures it.
+The bot searches like this since 4.3 (ADR-021), except for follow-ups; see `Retriever`.
+`python -m evaluation.retrieval --search hybrid` measures it.
 """
 
 from collections.abc import Sequence
@@ -49,5 +49,7 @@ async def hybrid_search(
 ) -> list[Passage]:
     """The `limit` best chunks of both searches. The score is the fused one, at most 3/61."""
     by_meaning = await search(session, vector, model=model, limit=DEPTH)
+    if not by_meaning:
+        return []  # Nothing is ingested for this embedding model. Matching words would hide that.
     by_words = await keyword_search(session, question, limit=DEPTH)
     return fuse([by_meaning, by_words], constant=CONSTANT, weights=WEIGHTS, limit=limit)

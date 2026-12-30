@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from math import comb, sqrt
 
 
 def normalise(text: str) -> str:
@@ -55,3 +56,20 @@ class Result:
 
 def mean(values: Sequence[float]) -> float:
     return sum(values) / len(values)
+
+
+def wilson(successes: int, total: int) -> tuple[float, float]:
+    """The 95% interval of a share. Unlike the simple formula it works near 0 and 1."""
+    z = 1.96
+    share = successes / total
+    middle = share + z * z / (2 * total)
+    spread = z * sqrt(share * (1 - share) / total + z * z / (4 * total * total))
+    below = 1 + z * z / total
+    return max(0.0, (middle - spread) / below), min(1.0, (middle + spread) / below)
+
+
+def sign_test(wins: int, losses: int) -> float:
+    """How often chance alone gives a difference at least this large (two-sided, exact)."""
+    n = wins + losses
+    tail = sum(comb(n, k) for k in range(min(wins, losses) + 1)) / 2**n
+    return min(1.0, 2 * tail)

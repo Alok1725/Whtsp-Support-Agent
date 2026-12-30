@@ -2,8 +2,9 @@
 
     python -m evaluation.answers              # development half, first run
     python -m evaluation.answers --run 2      # again: the model doesn't always say the same
-    python -m evaluation.answers --questions practice --prompt ab   # compare prompts (4.2b)
-    python -m evaluation.answers --questions check --passages 5     # five instead of three (4.2b)
+    python -m evaluation.answers --search vector                    # the bot until 4.3
+    python -m evaluation.answers --search vector --questions practice --prompt ab   # prompts (4.2b)
+    python -m evaluation.answers --search vector --questions check --passages 5     # five, not three (4.2b)
 
 Sends no messages and creates no cases. Costs one embedding and one or two chat calls
 per question. Every reply is saved at once, so a stopped run continues where it was,
@@ -29,7 +30,8 @@ from app.database.engine import create_database_engine
 from app.main import create_llm
 from app.rag.documents import load_documents
 from app.rag.prompt import SYSTEM_INSTRUCTION
-from app.rag.retrieval import TOP_K, Passage, Retriever
+from app.rag.retrieval import Passage
+from app.rag.retriever import TOP_K, Retriever
 from app.services.replies import Reply, Responder
 from app.workflow.graph import PassageFinder, Workflow
 from evaluation.grading import (
@@ -208,14 +210,16 @@ def prompt_label(instruction: str) -> str:
     return hashlib.sha256(instruction.encode()).hexdigest()[:12]
 
 
-def file_name(split: str, number: int, prompt: str | None, passages: int = 3) -> str:
+def file_name(
+    split: str, number: int, prompt: str | None, passages: int = 3, search: str = "vector"
+) -> str:
     """`prompt` is None for the bot's own. Results with three passages came first."""
     version = ("" if prompt is None else f"-prompt-{prompt}") + ("" if passages == 3 else f"-top{passages}")
-    return f"answers-vector-{split}{version}-{number}.json"
+    return f"answers-{search}-{split}{version}-{number}.json"
 
 
 async def main(
-    split: str, number: int, prompt: str | None = None, passages: int = TOP_K
+    split: str, number: int, prompt: str | None = None, passages: int = TOP_K, search: str = "hybrid"
 ) -> int:
     settings = Settings()
     llm = create_llm(settings)
@@ -228,7 +232,7 @@ async def main(
     questions = [question for question in load_answer_questions(file) if question.split == split]
     instruction = SYSTEM_INSTRUCTION if prompt is None else VERSIONS[prompt]
     setup = {
-        "search": "vector",
+        "search": search,
         "top_k": passages,
         "split": split,
         "chat_model": llm.chat_model,
@@ -236,8 +240,8 @@ async def main(
         "questions": hashlib.sha256(file.read_bytes()).hexdigest()[:12],
         "prompt": prompt_label(instruction),
     }
-    timed = TimedRetriever(Retriever(sessions, llm, top_k=passages))
-    path = RESULTS / file_name(split, number, prompt, passages)
+    timed = TimedRetriever(Retriever(sessions, llm, top_k=passages, hybrid=search == "hybrid"))
+    path = RESULTS / file_name(split, number, prompt, passages, search)
     bot = Workflow(WithInstruction(llm, instruction), timed)
     try:
         await check_documents(sessions, llm, load_documents(DOCUMENTS))
@@ -249,7 +253,7 @@ async def main(
         await llm.close()
         await engine.dispose()
     print(f"{path.name}: {len(rows)} of {len(questions)} questions\n\n{report(rows)}")
-    first = RESULTS / file_name(split, 1, prompt, passages)
+    first = RESULTS / file_name(split, 1, prompt, passages, search)
     if number > 1 and first.exists():
         before = json.loads(first.read_text(encoding="utf-8"))["results"]
         print(f"\nOther grade than in run 1: {differences(before, rows) or 'none'}")
@@ -263,8 +267,9 @@ if __name__ == "__main__":
     parser.add_argument("--questions", choices=["dev", "practice", "check"], default="dev")
     parser.add_argument("--prompt", choices=list(VERSIONS), help="instead of the bot's own")
     parser.add_argument("--passages", type=int, default=TOP_K, help="given to the model")
+    parser.add_argument("--search", choices=["hybrid", "vector"], default="hybrid", help="the bot uses hybrid since 4.3")
     arguments = parser.parse_args()
     sys.exit(asyncio.run(main(
         "test" if arguments.final else arguments.questions,
-        arguments.run, arguments.prompt, arguments.passages,
+        arguments.run, arguments.prompt, arguments.passages, arguments.search,
     )))

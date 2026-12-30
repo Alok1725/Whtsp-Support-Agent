@@ -19,7 +19,7 @@ from app.database.engine import create_database_engine
 from app.llm.base import LanguageModel
 from app.llm.gemini import Gemini
 from app.messaging import Channel, MessageSender, MockSender
-from app.rag.retrieval import Retriever
+from app.rag.retriever import Retriever
 from app.services.escalations import Escalations
 from app.services.inbox import Inbox
 from app.services.retention import delete_forever

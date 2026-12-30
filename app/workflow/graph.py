@@ -23,7 +23,8 @@ from langgraph.graph import END, START, StateGraph
 from app.llm.base import LanguageModel, LLMError
 from app.rag.grounding import Draft, check
 from app.rag.prompt import SYSTEM_INSTRUCTION, add_correction, build_prompt
-from app.rag.retrieval import KnowledgeBaseEmpty, Passage
+from app.rag.retrieval import Passage
+from app.rag.retriever import KnowledgeBaseEmpty
 from app.services import replies
 from app.services.history import Context
 from app.services.replies import Answer, Failure, Reply
@@ -234,7 +235,7 @@ def _log(state: State, duration_ms: int, steps_ms: dict[str, int]) -> None:
             "problem": answer.verdict.problem,
             "attempts": len(answer.generations),
             "earlier_questions": len(state["context"].turns),
-            "best_score": round(answer.passages[0].score, 3),
+            "best_score": round(answer.passages[0].score, 4) if answer.passages else None,
             "input_tokens": sum(item.input_tokens for item in answer.generations),
             "output_tokens": sum(item.output_tokens for item in answer.generations),
         }

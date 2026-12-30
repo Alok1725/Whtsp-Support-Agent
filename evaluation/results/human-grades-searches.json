@@ -1,0 +1,122 @@
+[
+ {
+  "id": "codes_and_typos-10/92b42f1e",
+  "question": "codes_and_typos-10",
+  "reply": "You can book group study room G-3 on the library portal for at most two hours per day.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "paraphrase-2/f08d509e",
+  "question": "paraphrase-2",
+  "reply": "Yes, you can ask the dean of students for another mentor without giving a reason.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "codes_and_typos-6/f7c0b33a",
+  "question": "codes_and_typos-6",
+  "reply": "CS-405 carries 3 credits.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "direct-2/4170efa0",
+  "question": "direct-2",
+  "reply": "Delivery by post costs Rs. 1,500 abroad.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "two_documents-4/a4509038",
+  "question": "two_documents-4",
+  "reply": "The placement registration fee is Rs. 600, and the condonation fee for an attendance shortage is Rs. 750 per course.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "misleading-6/b06082cf",
+  "question": "misleading-6",
+  "reply": "No tuition refund is given after 30 days, so you will not receive a full tuition refund after 40 days.",
+  "grounded": false,
+  "correct": false,
+  "complete": true
+ },
+ {
+  "id": "ambiguous-4/4eaae226",
+  "question": "ambiguous-4",
+  "reply": "Form EX-2 is used to request a duplicate hall ticket for Rs. 100. A duplicate degree certificate costs Rs. 2,000 and requires a police report about the loss of the original.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "two_documents-4/f9df049b",
+  "question": "two_documents-4",
+  "reply": "The placement registration fee is Rs. 600 and the condonation fee for an attendance shortage is Rs. 750 per course.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "two_documents-6/7c44d3a0",
+  "question": "two_documents-6",
+  "reply": "You must apply for the bus pass for the odd semester until 10 July, and fees for the odd semester are due by 31 July.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "codes_and_typos-6/1cf1e6d3",
+  "question": "codes_and_typos-6",
+  "reply": "The course carries 3 credits.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "two_documents-2/994fe446",
+  "question": "two_documents-2",
+  "reply": "The central library opens at 8:00 AM from Monday to Friday, while the gymnasium opens at 6:00 AM.",
+  "grounded": true,
+  "correct": true,
+  "complete": false
+ },
+ {
+  "id": "two_documents-2/150fdc2d",
+  "question": "two_documents-2",
+  "reply": "The central library opens at 8:00 AM from Monday to Friday. The gymnasium opens at 6:00 AM.",
+  "grounded": true,
+  "correct": true,
+  "complete": false
+ },
+ {
+  "id": "ambiguous-2/e278ada5",
+  "question": "ambiguous-2",
+  "reply": "Elective registration closes on 10 June on the student portal.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "ambiguous-2/8df7c2c0",
+  "question": "ambiguous-2",
+  "reply": "Elective registration closes on 10 June.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ },
+ {
+  "id": "ambiguous-2/4843c976",
+  "question": "ambiguous-2",
+  "reply": "The central library closes at 9:00 PM from Monday to Friday and at 5:00 PM on Saturday.",
+  "grounded": true,
+  "correct": true,
+  "complete": true
+ }
+]

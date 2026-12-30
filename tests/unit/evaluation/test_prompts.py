@@ -44,6 +44,7 @@ def test_results_say_which_prompt_made_them() -> None:
     assert file_name("check", 2, "ab") == "answers-vector-check-prompt-ab-2.json"
     assert file_name("check", 2, None, 5) == "answers-vector-check-top5-2.json"
     assert file_name("check", 2, None, 3) == "answers-vector-check-2.json"
+    assert file_name("dev", 1, None, 5, "hybrid") == "answers-hybrid-dev-top5-1.json"  # The bot since 4.3.
 
 
 def test_the_results_of_4_1_belong_to_the_old_prompt() -> None:

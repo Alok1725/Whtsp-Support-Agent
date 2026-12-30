@@ -10,7 +10,7 @@ from langsmith._internal import _context
 from langsmith.utils import get_env_var
 
 from app.llm.base import Generation, LLMError
-from app.rag.retrieval import KnowledgeBaseEmpty
+from app.rag.retriever import KnowledgeBaseEmpty
 from app.services import replies
 from app.services.history import Context, Turn
 from app.services.replies import MAX_QUESTION_CHARACTERS

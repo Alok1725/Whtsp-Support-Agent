@@ -11,7 +11,8 @@ from app.database.models import Chunk, Document
 from app.llm.base import LLMError
 from app.rag.documents import SourceDocument
 from app.rag.ingestion import ingest
-from app.rag.retrieval import KnowledgeBaseEmpty, Retriever, search
+from app.rag.retrieval import search
+from app.rag.retriever import KnowledgeBaseEmpty, Retriever
 from app.workflow.graph import Workflow
 from phase0.chunking import Chunk as Phase0Chunk
 from phase0.retrieval import VectorIndex, rank_chunks
@@ -137,6 +138,33 @@ async def test_a_follow_up_is_also_searched_with_the_earlier_questions(sessions)
     assert len(found) == len(set(found)) <= 4
 
 
+async def test_a_question_is_searched_by_meaning_and_by_words(sessions) -> None:
+    texts = {"gates": "Hostel gates close late.", "fees": "Tuition fees.", "exam": "Course EC-302 is hard."}
+    await ingest(sessions, FakeLLM(), [SourceDocument(key, key, text) for key, text in texts.items()])
+
+    class MeansHostel(FakeLLM):
+        async def embed_queries(self, questions):
+            return [word_vector("hostel gates close") for _ in questions]
+
+    async def best(*earlier: str, **settings) -> list[str]:
+        found = await Retriever(sessions, MeansHostel(), **settings).find("ec 302", earlier)
+        return [passage.source_key for passage in found]
+
+    # Only full-text search sees the code. It lifts the passage from the last places.
+    assert (await best())[0] == "exam"
+    assert (await best(hybrid=False))[0] == "gates"
+    # With earlier questions the bot uses vector search alone (measured in 4.3).
+    assert (await best("Which courses are there?"))[0] == "gates"
+
+
+async def test_chunks_of_another_embedding_model_are_not_found_by_their_words(sessions) -> None:
+    await ingest(sessions, FakeLLM(), [HOSTEL])
+    llm = FakeLLM()
+    llm.embedding_model = "newer-model"  # Nobody has ingested again yet.
+    with pytest.raises(KnowledgeBaseEmpty):
+        await Retriever(sessions, llm).find("hostel gates")
+
+
 async def test_no_database_connection_is_held_while_the_llm_works(sessions) -> None:
     # A slow LLM must not use up the connection pool.
     await ingest(sessions, FakeLLM(), [HOSTEL])
@@ -162,5 +190,5 @@ async def test_the_log_shows_how_long_embedding_and_searching_took(sessions, cap
     await ingest(sessions, FakeLLM(), [HOSTEL])
     await Retriever(sessions, FakeLLM()).find("private question")
     [record] = [record for record in caplog.records if record.message == "passages_found"]
-    assert record.embed_ms >= 0 and record.search_ms >= 0
+    assert record.embed_ms >= 0 and record.search_ms >= 0 and record.search == "hybrid"
     assert "private" not in str(record.__dict__)
