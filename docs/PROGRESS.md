@@ -1,6 +1,6 @@
 # Progress Tracker
 
-_Last updated: 2026-12-30_
+_Last updated: 2026-12-31_
 
 ## Completed milestones
 
@@ -34,12 +34,25 @@ _Last updated: 2026-12-30_
 | 5.1 Threat model and limits | 2026-12-30 | [SECURITY.md](SECURITY.md). `app/services/limits.py`: messages per minute and questions per day of a user, calls per day of the bot; node `refuse`, migration 0011 |
 | 5.2 Prompt injection | 2026-12-30 | 66 attacks and honest questions, `python -m evaluation.attacks`. Contacts and every sentence of an answer are checked, invisible characters removed, `scripts.ingest` stops at suspicious sentences. Held-back attacks that reached the user: 8 of 40 before, 3 of 40 after |
 | 5.3 Data protection (**completes Phase 5**) | 2026-12-30 | `/delete` and `/privacy`; on request, text is erased at once and the rows are deleted a day later, so that the limits still hold (`app/services/retention.py`, node `erase`, migration 0012). PostgreSQL logs no rows or statements. Final [security report](SECURITY.md) |
+| 6.1 Slow replies (**completes Phase 6**) | 2026-12-31 | `app/llm/gemini.py` repeats refused calls itself: at most 10 s for an attempt, 20 s for all. 8% of the replies took over 10 s before; in the last 114 questions the longest took 7.0 s. No reranker, tracing or evaluation framework: no measured need (ADR-026) |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**Phase 5, security, is complete.** Threats, controls, measured attacks, personal data and what is missing before real use: [SECURITY.md](SECURITY.md).
+**Phase 6, improvements for a measured need, is complete.** It had one: slow replies (6.1). 56 of 674 saved replies (8%) took over 10 s, most of them 32-33 s. Cause: when Gemini is overloaded it answers with 503 and `Retry-After: 30`, and the SDK slept that long without a log line. Now the adapter (`app/llm/gemini.py`) repeats calls itself, up to four attempts of at most 10 s within 20 s in total, and logs each failed one (ADR-026).
+
+| Development questions | Used Gemini | Correct | Longest reply | Refused by overload |
+|---|---|---|---|---|
+| Runs 3 and 4, three attempts | 76 | 38 and 38 of 40 | 11.7 s | in 5 questions; 4 rescued, 1 "cannot answer" |
+| Run 5, four attempts | 38 | 39 of 40 | 11.2 s | in 3 questions, all rescued |
+| Run 6, four attempts (two days) | 38 | 37 of 40 | 11.0 s; 20.5 s for a failure | 1 rescued; 1 failed: no response within 20 s |
+| Run 7, four attempts (2026-12-31) | 38 | 35 of 40 | 4.6 s; 20.5 s for a failure | 3 failed: one without a response, two whose 503 came only after 8-18 s |
+| **Runs 8-10, four attempts of at most 10 s (used now)** | 114 | 38, 38 and 38 of 40 | **7.0 s** | in 7 questions, all rescued |
+
+Rule fixed in advance: no reply over 25 s, at most 2% "cannot answer", no loss of correct answers beyond the usual variation. Without the limit for each attempt (runs 5-7) it was missed: nothing over 20.5 s, but 4 of 114 questions (3.5%) ended in "cannot answer", so the 2% limit was not met. Cause: an attempt that hangs uses up the time of all the others. **With it (runs 8-10) the rule is met: 0 of 114.** But no attempt hung in these runs, so the new limit was never needed there; that it works is shown only by tests.
+
+Phase 5, security, is complete: [SECURITY.md](SECURITY.md).
 
 The four versions on the 40 held-back questions, two runs each (4.3). Full tables and method: [EVALUATION.md](EVALUATION.md).
 
@@ -127,7 +140,6 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 
 ## Pending
 
-- Phase 6: Optional enhancements (only if a measured need exists)
 - Phase 7: Docker, deployment, documentation
 
 ## Test log
@@ -271,6 +283,13 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-30 | PostgreSQL's log during the integration tests | Error lines only, no rows and no statements |
 | 2026-12-30 | Real phone with Telegram (5.3) | Eight messages: a look-alike question wasn't taken for a deletion, "delete" after another message asked again, then 55 messages were erased. Afterwards no text was left in them, the bot had no memory of the earlier question, and the other channel's messages were untouched |
 | 2026-12-30 | `python -m pytest -q`, in two parallel halves | 1,253 passed, 7 deselected |
+| 2026-12-30 | Need for more tools, from saved data (6.1) | 59 questions with evidence: a passage missing in 3. 56 of 674 replies over 10 s |
+| 2026-12-30 | Old adapter against a fake server (6.1) | 503 or 429 with `Retry-After: 30`: slept 30.6-30.8 s for chat, 1.4 s for embeddings |
+| 2026-12-30 | `python -m pytest`, in two parallel parts (6.1) | 1,354 passed: 1,193 without the database, 161 with it |
+| 2026-12-30 | Faults put into the retries on purpose (6.1) | 26: 25 caught; the other removes the SDK's own timeout, which is only a second net |
+| 2026-12-30 | `python -m evaluation.answers --run 3` to `7` (6.1) | See Current milestone. Interrupted by the daily quota, finished on 2026-12-31: 4 of 114 questions (3.5%) ended in "cannot answer", so the 2% limit was not met |
+| 2026-12-31 | `python -m pytest`, in two parallel parts, with the limit per attempt (6.1) | 1,357 passed: 1,196 without the database, 161 with it. Faults: 29 of 30 caught, the same one missed |
+| 2026-12-31 | `python -m evaluation.answers --run 8` to `10` (6.1) | 38, 38 and 38 of 40; 0 of 114 without an answer; longest 7.0 s |
 
 ## Known issues
 
@@ -297,7 +316,7 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - Staff share one key. Wrong attempts are not limited on purpose (ADR-023).
 - The application uses PostgreSQL's superuser; it should have its own role with fewer rights (5.1).
 - Users who misuse the escalation are not detected. Possible: a limit of cases per day, or muting by staff. To be decided.
-- **About 1 in 10 replies takes over 30 s** (4.2b: 9 of 76 on the development questions, up to 45 s; 4.1: 6 of 78, 32-34 s; the search took under 0.7 s, the rest is the Gemini call). To be repaired later. Earlier observations: some answers are slow (2 of 13 took 4.9 and 6.5 s). Measured in 2.2: the time is spent in the Gemini chat call (4.5 and 5.7 s), not in the search (under 30 ms). In the 2.4 phone test two calls took 32 and 33 s. Memory is not the cause: another question with as much context took 0.6 s. A timeout (20 s) is not retried, so the SDK probably repeated the request after a temporary error, but attempts are not logged. Needed: log each attempt and limit the total time. On Telegram such a call also delays every other user.
+- **Slow replies** (repaired in 6.1: at most 20 s per call): up to 1 in 10 replies took over 30 s, because the SDK waited as long as an overloaded Gemini asked. Replies of 5-11 s remain; that is mostly Gemini's own time. On Telegram a slow call also delays every other user, since messages are answered one after another.
 - Intents are recognised by English rules. Everything else counts as a question.
 - Not yet seen with the real Meta: duplicate or out-of-order deliveries. Tests cover both.
 - Meta's temporary access token expires within hours. Longer use needs a system user token.
@@ -359,3 +378,4 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | Limits counted in PostgreSQL, answered if counting fails, no lockout for wrong staff keys | See ADR-023 in DECISIONS.md |
 | Prompt injection limited by checking the answer in code, not by a better prompt or a second model | See ADR-024 in DECISIONS.md |
 | On request: erase the text at once, delete the rows a day later | See ADR-025 in DECISIONS.md |
+| Own retries within a total time instead of the SDK's; no reranker, tracing or evaluation framework | See ADR-026 in DECISIONS.md |
