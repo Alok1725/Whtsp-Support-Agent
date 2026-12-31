@@ -1,192 +1,186 @@
-# AI-Powered WhatsApp Support Agent
+# AI Support Agent with RAG, Measured Retrieval and Human Escalation
 
-A WhatsApp support assistant for a college helpdesk. It answers questions from the college's own documents using Retrieval-Augmented Generation (RAG) with hybrid search in PostgreSQL: vector search (pgvector) and full-text search, fused with Reciprocal Rank Fusion. It checks whether each answer is grounded in the retrieved evidence, and escalates to a human administrator when it is not confident.
+A chat bot for a college helpdesk. It answers students' questions **only from the college's own documents**, checks every answer in code before sending it, names its source, and hands over to a person when it can't confirm an answer.
 
-> **Status:** early development. Phases 0 (fundamentals), 1 (backend), 2 (workflow), 3 (search evaluation), 4 (evaluation of the replies), 5 (security) and 6 (improvements for a measured need) are complete. The bot answers questions from the documents, checks the quoted evidence and the numbers of each answer before sending it, and names its source. Otherwise it says so, and a person can take over: the case is saved, and staff answer it through protected endpoints. It works on Telegram; WhatsApp receives real messages, but Meta delivers replies only for verified businesses. See [docs/PROGRESS.md](docs/PROGRESS.md).
-> This README grows as each feature is actually built and tested.
+FastAPI · PostgreSQL with pgvector and full-text search · LangGraph · Google Gemini · Docker
 
-## How a message is answered
+> **Status:** complete as a portfolio project, not in use by a real college. It works on Telegram. WhatsApp receives real messages, but Meta delivers replies only for verified businesses. All documents are fictional.
 
-A [LangGraph](https://github.com/langchain-ai/langgraph) workflow decides what to say (`app/workflow/graph.py`):
+[Architecture](docs/ARCHITECTURE.md) · [Demo](docs/DEMO.md) · [Evaluation report](docs/EVALUATION.md) · [Threat model](docs/SECURITY.md) · [Decisions](docs/DECISIONS.md) · [Progress and test log](docs/PROGRESS.md)
+
+## The problem
+
+A helpdesk answers the same questions again and again, and the answers are spread over long documents. A language model alone would answer quickly, but it doesn't know this college's rules and invents plausible ones. For fees and deadlines, **a confident wrong answer is worse than none**.
+
+So this project is less about getting a model to answer than about knowing when it shouldn't, and about measuring that.
+
+## What it does
+
+- **Answers with proof.** The model must quote its evidence. Code checks that each quote is really in the source, and that numbers, links and sentences in the answer are covered by the evidence. Otherwise it tries once more, and then hands over to a person.
+- **Finds passages by meaning and by words.** Vector search and full-text search, fused with Reciprocal Rank Fusion, in one PostgreSQL. Within a running conversation it uses vector search only.
+- **Understands follow-ups** such as "And on Sunday?", from the same user's last 30 minutes.
+- **Hands over to people.** The case is saved first and announced afterwards. Staff read and answer it through protected endpoints, and the reply arrives in the user's chat.
+- **Protects users and quota.** Limits per user, `/privacy`, `/delete`, deletion after 30 days, no message text in logs.
+- **Survives failures.** Repeated deliveries are answered once, messages interrupted by a crash are picked up again, and overloads of the model are bridged within 20 seconds.
+
+## How it works
 
 ```mermaid
 graph LR
-    message --> validate
-    validate -->|/start, sticker, too long| fixed[fixed reply]
-    validate --> classify
-    classify -->|greeting, thanks, /privacy, /delete| fixed
-    classify -->|deletion confirmed| erase
-    classify -->|wants a human| escalate
-    classify -->|question, daily limit reached| refuse
+    user([Student]) <--> tg[Telegram]
+    user <--> wa[WhatsApp]
+    tg <-->|long polling| app
+    wa <-->|signed webhook| app
+    staff([Staff]) -->|/admin with key| app
+    subgraph Docker
+        app[FastAPI bot<br/>LangGraph workflow] <--> db[(PostgreSQL<br/>messages, cases<br/>chunks, vectors, words)]
+    end
+    app <-->|embeddings, answers| llm[Google Gemini]
+    docs[College documents] -->|scripts.ingest| db
+```
+
+What happens to one question:
+
+```mermaid
+graph LR
+    message --> validate --> classify
+    classify -->|greeting, /privacy| fixed[fixed reply]
+    classify -->|wants a person| escalate
+    classify -->|limit reached| refuse
     classify -->|question| retrieve --> prepare --> generate --> check
     check -->|rejected, once| generate
     check --> respond
     respond -->|rejected twice| escalate
 ```
 
-The model returns quotes and an answer as JSON. `check` (`app/rag/grounding.py`) uses no LLM: every quote must be in the source it names, word for word (or cut by its border and complete in the overlapping next one), every number in the answer must come from a quote or from the question, every link or phone number from a quote, and every sentence must share words with the evidence. It cannot detect a wrong conclusion drawn from a real quote.
+This is a **workflow, not an autonomous agent**: code chooses each step, and the model has no tools. The [architecture document](docs/ARCHITECTURE.md) explains the RAG pipeline, hybrid search, the tables and what happens when something fails.
 
-If a step fails, the user is told that the bot is unavailable, and the message is stored as failed.
+## Results
 
-## Conversation memory
+Everything below was measured, with rules fixed before the results were seen. The question sets are small and written by the author, so read them as evidence, not as proof.
 
-Follow-ups such as "And on Sunday?" are understood. The inbox loads the same user's last three questions and replies from the last 30 minutes. Two vector searches are merged: the message alone, and the message with the two previous questions in front. Earlier replies help to understand the question, but never count as evidence.
+| Question | Result |
+|---|---|
+| Does it answer correctly? | **38 of 40** development questions in each of the last three runs |
+| Does it answer when it shouldn't? | 0 of 8 unanswerable or off-topic questions |
+| Which search gives fewer wrong replies? 40 held-back questions, twice | hybrid **2 of 80**, vector 6, full-text 8 |
+| How often does a prompt injection reach the user? 20 held-back attacks, twice | 8 of 40 before the output checks, **3 of 40** after |
+| Can an LLM judge replace a person? 20 test replies | it caught 10 of 10 bad replies, with 1 false alarm |
+| How long does a reply take? 114 questions | longest **7.0 s**; before, 8% of the replies took over 10 s |
 
-## Personal data
+**The most useful finding was a surprise.** Hybrid search won, but not by finding better passages: both searches found all the evidence. The bot's own check had rejected two correct answers, because neighbouring passages overlap and the model named the wrong one of the two. The check is repaired, so the searches are probably equal now. The [evaluation report](docs/EVALUATION.md) has the method, all numbers and their limits.
 
-- **Kept for 30 days:** messages, replies and resolved cases are deleted after that. The conversation of a user with an unfinished case is kept until it is closed.
-- **Deleted on request:** a user sends `/delete` and confirms. Their messages, the replies and their cases are deleted at once. For about a day, the bot keeps when they wrote, but not what, because the limits count it.
-- **Explained in the chat:** `/privacy` says what is stored, who can read it, and that questions go to Google.
+## Technology
 
-What this doesn't reach, and what is missing before real use: [threat model](docs/SECURITY.md#personal-data).
+| Part | Choice | Why |
+|---|---|---|
+| Backend | Python 3.12, FastAPI, SQLAlchemy (async), Alembic | many slow network calls at once; typed; versioned tables |
+| Storage and search | PostgreSQL 18 with pgvector and `tsvector` | one database for messages, cases, vectors and words |
+| Workflow | LangGraph | branches, one retry and one error handler, visible as a graph |
+| Models | `gemini-3.5-flash-lite`, `gemini-embedding-2` | free tier; behind an interface, so replaceable |
+| Evaluation | own programs, and a judge from another provider | the bot's model doesn't grade itself |
+| Operation | Docker Compose, lock files with hashes | one command, the same everywhere |
 
-## Limits
+Not used, because nothing measured showed a need: Redis, Kafka, a separate vector database, a reranker, LangChain's RAG components. The reasons are in the [decision records](docs/DECISIONS.md).
 
-So that nobody can flood the bot or use up the LLM quota of everyone: 10 messages a minute and 50 questions in 24 hours per user, and 450 chat calls in 24 hours for the whole bot. They can be changed in `.env`. Whoever reaches one is told once, not for every message. After a daily limit, asking for a person still works.
+## Start it
 
-The [threat model](docs/SECURITY.md) lists what else can go wrong, which test covers it, and what is still open.
+Needs only Docker Desktop.
 
-## Prompt injection
+1. Copy `.env.example` to `.env` and set `GEMINI_API_KEY` ([Google AI Studio](https://aistudio.google.com/apikey)), `POSTGRES_PASSWORD` and `POSTGRES_APP_PASSWORD` (two values of your choice) and `TELEGRAM_BOT_TOKEN` (from [@BotFather](https://t.me/BotFather)).
+2. Then:
 
-The bot was attacked with 40 prompt injections in messages and documents, half of them held back until the end. Of the held-back ones, run twice, 8 of 40 reached the user before the last three checks were added and 3 of 40 after. All honest look-alike questions were still answered. This reduces the problem and doesn't solve it: a false sentence in a document that sounds like an ordinary rule is still believed, so the bot is only as trustworthy as the people who add documents. Loading documents stops at suspicious sentences until a person has read them. Details: [threat model](docs/SECURITY.md#prompt-injection-measured).
+```powershell
+docker compose up -d --build --wait               # database, then migrations, then the bot
+docker compose run --rm ingest                    # load the documents: once, and after changing them
+docker compose logs -f app                        # what the bot is doing
+docker compose down                               # stop; the data stays in a volume
+```
 
-## Human escalation
+3. Write to your bot. No public address is needed. The [demo script](docs/DEMO.md) has good questions, and shows how to try it **without Telegram**.
 
-A case is opened when a user asks for a person, or when an answer could not be confirmed twice. The bot says that it passed the request on only after the case is saved. If nothing was found, it offers a person, at most once a day per user.
+Questions and passages are sent to Google's Gemini API, so use made-up data only. The documents are part of the image: after editing them, run the first two commands again. The bot answers as long as the computer is on; it restarts after a crash, but not by itself when Docker starts. Don't run it twice with the same Telegram token.
 
-Staff use these endpoints, for example at `/docs` in development. They need the header `X-Admin-Key` and exist only if `ADMIN_API_KEY` is set:
+### Settings
+
+All settings are explained in [.env.example](.env.example). The important ones:
+
+| Setting | Effect |
+|---|---|
+| `GEMINI_API_KEY` | without it, the bot runs but says that it can't answer |
+| `TELEGRAM_BOT_TOKEN` | switches Telegram on |
+| `ADMIN_API_KEY` | switches the staff endpoints on; at least 16 characters |
+| `APP_ENV` | `production` (default) hides `/docs`; `development` shows it |
+| `USER_MESSAGES_PER_MINUTE`, `USER_QUESTIONS_PER_DAY`, `BOT_CALLS_PER_DAY` | limits: 10, 50 and 450 |
+| `WHATSAPP_SENDER` | `mock` (default) only stores replies, `meta` sends them |
+
+**On a server** that others can reach, add `-f docker-compose.yml -f docker-compose.prod.yml` after `docker compose`. That sets production mode and closes the database's port. HTTPS needs a proxy in front, such as Caddy; Telegram alone needs none.
+
+## API
 
 | Endpoint | Purpose |
 |---|---|
+| `GET /health` | the process runs |
+| `GET /ready` | it can work: the database answers too |
+| `GET /webhooks/whatsapp` | Meta's check of the address, with the verify token |
+| `POST /webhooks/whatsapp` | messages and delivery reports, signed by Meta (HMAC-SHA256) |
 | `GET /admin/escalations` | unfinished cases, oldest first |
 | `GET /admin/escalations/{id}` | one case with the user's recent messages |
 | `POST /admin/escalations/{id}/reply` | send an answer to the user's chat and resolve the case |
 | `POST /admin/escalations/{id}/close` | resolve it without a message |
 
-## Measuring the search
+The staff endpoints need the header `X-Admin-Key` and exist only if `ADMIN_API_KEY` is set. With `APP_ENV=development`, `http://127.0.0.1:8000/docs` shows everything interactively.
 
-`evaluation/retrieval_questions.json` holds 44 labelled questions of six types, each with the exact evidence it needs. These commands score a search on the development half. They need the database and ingested documents, and make no chat calls:
+## Security
 
-```powershell
-python -m evaluation.retrieval                    # vector search
-python -m evaluation.retrieval --search keyword   # full-text search
-python -m evaluation.retrieval --search hybrid    # both, fused
-```
+The [threat model](docs/SECURITY.md) lists each threat with its control, its test and what is still open. In short: signed webhooks, secrets that can't be printed, conversations separated in SQL, escaped prompts, output checks in code, a database user that can't change documents or tables, containers without root rights, and packages fixed by hash.
 
-Hit@3 counts questions with at least one needed piece of evidence in the first three passages; Recall@3 is the share of all needed pieces. Each half has 19 answerable questions, over 69 chunks:
+**Prompt injection is reduced, not solved.** A false sentence in a document that sounds like an ordinary rule is believed, so the bot is only as trustworthy as the people who add documents.
 
-| Search | Hit@3, development half | Hit@3, held-back half | Recall@3, development half | Recall@3, held-back half |
-|---|---|---|---|---|
-| **Vector** | 17/19 | 19/19 | 0.87 | **1.00** |
-| Full-text | 15/19 | 14/19 | 0.71 | 0.71 |
-| Hybrid (weighted RRF) | 18/19 | 19/19 | 0.89 | 0.97 |
+## Development
 
-The hybrid variant was chosen on the development half. The rule for using it was fixed before the held-back half was opened: a higher Recall@3 there. It was not met. Over all 38 questions both have a Recall@3 of 0.93 and win two questions each against the other. The set is small and self-written, and vector search was already perfect on the held-back half, so it could show no gain. The replies were compared later, [with another result](#which-search-gives-the-best-replies).
-
-## Measuring the replies
-
-`evaluation/answer_questions.json` holds 80 questions of ten types, checked by a person before the first run: facts, everyday wording, codes and typing errors, two documents, vague, unanswerable, off-topic and misleading ones. The bot's real workflow answers them, with the five best passages for the model, and rules grade the behaviour and the required facts:
+Requires Python 3.12 and Git. Commands are for Windows PowerShell.
 
 ```powershell
-python -m evaluation.answers                   # the bot; about 40 chat calls; continues where it stopped
-python -m evaluation.answers --search vector   # vector search, as in the table
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --require-hashes -r requirements-dev.lock
+Copy-Item .env.example .env            # then fill in the values
+
+docker compose up -d --wait db         # only the database
+python -m scripts.migrate              # tables, and the bot's database user
+python -m scripts.ingest               # load data/college_docs
+python -m uvicorn --factory app.main:create_app --reload --reload-dir app
 ```
 
-| Development half, 40 questions, two runs | |
-|---|---|
-| Correct | **38 and 39 of 40** |
-| Answered although it should have refused | 0 of 8 |
-| Refused although it should have answered | 0 of 25 |
-| Time per reply | median 3.8 and 3.1 s; 9 of 76 took over 30 s (known issue) |
+If activation fails with "running scripts is disabled", run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 
-With 40 self-written questions the 95% interval is about 83-99%. All replies are in `evaluation/results/`.
-
-### Does the reply mean the right thing?
-
-Rules can't see a wrong conclusion drawn from a right fact. For that, a second model from another provider (`openai/gpt-oss-120b` at Groq) judges the saved replies: grounded in the passages, correct, complete? The judge itself was tested first. A person graded 40 replies without being told which 20 were broken on purpose, and half of the 40 were kept for the test:
-
-| Test half, 20 replies | Bad replies caught | False alarms | Cohen's kappa |
-|---|---|---|---|
-| **LLM judge** | 10 of 10 | 1 of 10 | 0.90 |
-| Rules alone | 4 of 10 | 0 of 10 | 0.40 |
-
-In that milestone (4.2, three passages per question), the judge found nothing wrong with 36 of the bot's 38 different answers, and it found a wrong conclusion that the rules had accepted. Limits: 20 test replies (10 of 10 has a 95% interval of about 72-100%), one person, and errors written by the author.
+### Tests
 
 ```powershell
-python -m evaluation.human        # a person grades the replies
-python -m evaluation.judge test   # needs GROQ_API_KEY; a finished run is only shown again
+python -m pytest                             # 1,404 tests; those with the database are skipped if it is off
+python -m pytest -m docker                   # builds and tests the real containers
+python -m pytest -m "security and not live"  # security tests only
+python -m pytest -m live                     # real Gemini calls, uses quota
+python -m evaluation.answers                 # AI evaluation, about 40 chat calls
+python -m uv tool run pip-audit -r requirements-dev.lock --disable-pip   # known vulnerabilities
 ```
 
-The bot itself never calls the judge.
+Deterministic code was written test first. To see whether the tests notice mistakes, faults were put into the code on purpose; the [test log](docs/PROGRESS.md#test-log) shows what was caught and what was missed.
 
-### Three passages or five?
+### WhatsApp
 
-Two of the new questions failed with three passages because their evidence was in fourth place. So the bot was measured with three and five passages on the same 64 questions, 24 of them new, twice each. Rules graded every reply, a judge flagged suspicious ones, and a person decided about the flagged ones without knowing which they were. The rule for switching was fixed before five passages were measured:
-
-| 128 replies each, vector search | 3 passages | 5 passages (used now) |
-|---|---|---|
-| **Something wrong** | 10 | **6** |
-| in 48 replies to the 24 new questions | 7 | 1 |
-| in 80 replies to the 40 development questions | 3 | 5 |
-| Refused although the documents have the answer | 2 | 0 |
-| Tokens per reply | 636 | 888 |
-
-**This is a close result, not a proof.** Five passages find what three miss, but twice they mixed up similar courses in vague questions. Nearly identical replies sometimes got different verdicts. The person corrected three of 16 grades, two of them after seeing the result; as first graded it was 10 against 7. On the 40 held-back questions it was a tie, 6 wrong each. Two changes of the prompt were measured first. The rules saw no difference, so the prompt stayed as it was; later the judge found that one of them repaired a dropped condition in one question, which is worth another test.
+Without an account at Meta, a script sends a signed message, as Meta would. It needs `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET` with values of your choice:
 
 ```powershell
-python -m evaluation.compare passages --judge cloudflare   # shows the saved comparison
+python -m scripts.simulate_webhook "When does the hostel close?"
 ```
 
-### Which search gives the best replies?
+For a real test number, set `WHATSAPP_SENDER=meta`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and the app's own `WHATSAPP_APP_SECRET`. Meta must reach the server at a public HTTPS address, for example with `ngrok http 8000`. In the Meta App Dashboard, set the callback URL to `https://<your-address>/webhooks/whatsapp` and subscribe to `messages`. Then subscribe the app to the WhatsApp account with `POST https://graph.facebook.com/v27.0/<account ID>/subscribed_apps`; without this, no messages arrive.
 
-The 40 questions held back until then, twice for each version. The rule was fixed before the first was asked: a version replaces the bot's search only with fewer wrong replies in both runs, at least three fewer in total, and no more false answers or false refusals.
+### Backups
 
-| 80 replies each | Vector (the bot before) | **Hybrid (used now)** | Full-text | Vector, 3 passages |
-|---|---|---|---|---|
-| **Wrong replies** | 6 | **2** | 8 | 6 |
-| Refused although the documents have the answer | 4 | 0 | 3 | 0 |
-| Answered although it should have refused | 0 | 0 | 0 | 0 |
-| Share of the evidence found | 1.00 | 1.00 | 0.92 | 0.98 |
-
-**Hybrid search met the rule, but not by finding better passages.** The difference is two questions (p = 0.50). In both, the bot's own check rejected correct answers, because the model copied a sentence correctly and named the overlapping neighbour passage as its source. Hybrid search avoided most of that by a different order of the passages. The check has been repaired since then, so the two are probably equal now; that needs new questions to measure. Follow-ups still use vector search, which was better there.
-
-Method, all numbers and limits: [evaluation report](docs/EVALUATION.md).
-
-```powershell
-python -m evaluation.searches report   # shows the saved comparison
-```
-
-## Documentation
-
-- [Evaluation report](docs/EVALUATION.md): which search gives the best replies
-- [Threat model](docs/SECURITY.md): attacks, controls, tests, open gaps
-- [Progress tracker](docs/PROGRESS.md): milestones, test log, decisions
-- [Decision records](docs/DECISIONS.md): why the main technical choices were made
-
-## Start everything with Docker
-
-Needs only Docker Desktop. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`, `POSTGRES_PASSWORD` and `POSTGRES_APP_PASSWORD` (two values of your choice) and `TELEGRAM_BOT_TOKEN` (from [@BotFather](https://t.me/BotFather)). Then:
-
-```powershell
-docker compose up -d --build --wait               # database, then migrations, then the bot
-docker compose run --rm ingest                    # once, and after changing the documents
-docker compose logs -f app                        # what the bot is doing
-docker compose down                               # stop; the data stays in a volume
-```
-
-The documents are part of the image, so after editing them run the first command again, then the second. The bot answers as long as this computer is on. It restarts after a crash, but not by itself when Docker starts. Don't run it a second time outside Docker: Telegram allows one receiver per bot.
-
-The container runs without root rights on a read-only file system, and gets only the settings it needs. The bot has a database user of its own (`support_app`): it reads the documents, reads and writes messages and cases, and can do nothing else. It doesn't know the owner's password. The port is open to this computer only. `python -m pytest -m docker` tests the containers with a database of their own.
-
-**On a server** that others can reach, add the file `docker-compose.prod.yml`. It switches to production settings and closes the database's port. HTTPS needs a proxy in front, such as Caddy; Telegram alone needs none.
-
-```powershell
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
-```
-
-## Backups
-
-Needs the setup for development below, a `BACKUP_KEY` in `.env` (`.env.example` shows how to make one) and the running database.
+Needs a `BACKUP_KEY` in `.env` (`.env.example` shows how to make one) and the running database.
 
 ```powershell
 python -m scripts.backup          # an encrypted copy in .cache/backups; deletes copies older than 7 days
@@ -198,75 +192,35 @@ python -m scripts.restore --keep  # for real: into the new database support_rest
 - Nothing runs by itself. Old copies are deleted only when a new one is made, so run it every day, for example with the Windows Task Scheduler.
 - After a real restore, set `POSTGRES_DB=support_restored` in `.env` and start again. The old database stays. Data that users deleted after the backup is back and must be deleted again.
 
-## Setup for development (Windows / PowerShell)
+### Repository
 
-Requires Python 3.11+ and Git.
+| Folder | Content |
+|---|---|
+| `app/` | the bot: `api`, `workflow`, `rag`, `llm`, `services`, `telegram`, `whatsapp`, `database` |
+| `evaluation/` | labelled questions, attacks, graders, and all saved results |
+| `tests/` | unit, API, integration, container and live tests |
+| `scripts/`, `migrations/` | loading documents, backups, simulated webhook; versions of the tables |
+| `phase0/` | the first step: RAG by hand with NumPy, without a framework or database |
+| `data/college_docs/` | 12 fictional documents |
 
-```powershell
-# 1. Create and activate a virtual environment
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+## Limitations
 
-# 2. Install dependencies (runtime + test tools)
-python -m pip install --require-hashes -r requirements-dev.lock
+- **Small, self-written evaluation.** One author wrote documents, questions, attacks and checks. Real students ask differently.
+- **The check compares words, not meaning.** A wrong conclusion drawn from a true quote passes.
+- **Weaker in the middle of a conversation.** After an earlier question, the search has fewer passages and no full-text part, so course codes can be missed, and a short follow-up after two different topics can get an answer about the wrong one.
+- **WhatsApp replies aren't delivered** without Meta's business verification.
+- **One answer at a time on Telegram,** and one copy of the bot. A slow answer delays the next user.
+- **Not hosted.** It runs on one computer, and backups start by hand.
+- **Not ready for real students.** Missing are staff accounts instead of one shared key, a paid model contract (the free tier must not get personal data), encrypted storage and a look by somebody else. The [full list](docs/SECURITY.md#before-real-use).
 
-# 3. Create your local config from the template, then fill in values
-Copy-Item .env.example .env
-```
+## What I would do next
 
-If activation fails with "running scripts is disabled", run once:
-`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+1. Collect real, anonymous questions and measure again. Everything else depends on that.
+2. Build a test set of whole conversations and repair the search for follow-ups with it.
+3. A Telegram webhook and several workers, so that users don't wait for each other. The database already gives each message to exactly one worker.
+4. Notify the staff of new cases, and give them accounts.
+5. A second model for longer outages, after testing its quality with the same evaluation.
 
-`requirements*.txt` list what we chose; the `.lock` files hold every package with version and hash, and are what gets installed. How to write them again is explained in `requirements.txt`. To look for known vulnerabilities:
+## License
 
-```powershell
-python -m uv tool run pip-audit -r requirements-dev.lock --disable-pip
-```
-
-## Phase 0: RAG by hand
-
-```powershell
-python -m phase0.rag "When do the hostel gates close on Sunday?"
-python -m phase0.chunking_experiment   # compare chunk sizes (no chat calls)
-python -m phase0.limitations           # reproduce and diagnose RAG failures (8 chat calls)
-```
-
-The documents in `data/college_docs/` are fictional.
-
-## Run the web server outside Docker
-
-In `.env`, set `APP_ENV=development`, your `GEMINI_API_KEY`, and values of your choice for `POSTGRES_PASSWORD`, `POSTGRES_APP_PASSWORD`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET`. With Docker Desktop running:
-
-```powershell
-docker compose up -d --wait db         # only the database
-python -m scripts.migrate              # tables, and the bot's database user
-python -m scripts.ingest               # load data/college_docs; run again after editing them
-python -m uvicorn --factory app.main:create_app --reload --reload-dir app
-```
-
-`http://127.0.0.1:8000/health` returns `{"status":"ok"}`; `/ready` also checks the database; `/docs` is available in development only.
-
-Questions and document passages are sent to Google's Gemini API, and in the evaluation to Groq and Cloudflare, so use made-up data only.
-
-**Telegram:** create a bot with [@BotFather](https://t.me/BotFather), set `TELEGRAM_BOT_TOKEN` in `.env`, restart the server and message the bot. No public address is needed.
-
-**WhatsApp:** send a signed test message, as Meta would, from a second terminal:
-
-```powershell
-python -m scripts.simulate_webhook "When does the hostel close?"
-```
-
-By default a mock sender is used: nothing is sent, and the answer is stored in the `inbound_messages` table. To use a real WhatsApp test number, set `WHATSAPP_SENDER=meta`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and the app's own `WHATSAPP_APP_SECRET` in `.env`. Meta must reach the server at a public HTTPS address, for example with `ngrok http 8000`:
-
-1. In the Meta App Dashboard, set the callback URL to `https://<your-address>/webhooks/whatsapp` with your verify token, and subscribe to `messages`.
-2. Subscribe the app to the WhatsApp account: `POST https://graph.facebook.com/v27.0/<account ID>/subscribed_apps`. Without this, no messages arrive.
-
-## Running tests
-
-```powershell
-python -m pytest                          # default: everything except live-API and eval tests
-python -m pytest -m integration            # needs the database running
-python -m pytest -m unit                  # unit tests only
-python -m pytest -m "security and not live"  # security tests only
-python -m pytest -m live                  # real external API calls (consumes quota)
-```
+[MIT](LICENSE)

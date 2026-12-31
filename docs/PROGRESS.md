@@ -37,10 +37,36 @@ _Last updated: 2026-12-31_
 | 6.1 Slow replies (**completes Phase 6**) | 2026-12-31 | `app/llm/gemini.py` repeats refused calls itself: at most 10 s for an attempt, 20 s for all. 8% of the replies took over 10 s before; in the last 114 questions the longest took 7.0 s. No reranker, tracing or evaluation framework: no measured need (ADR-026) |
 | 7.1 The app in Docker | 2026-12-31 | `Dockerfile`, `.dockerignore`, services `migrate` and `app` in `docker-compose.yml`: one command starts everything. Abandoned messages are looked for every minute, not only at startup. `python -m pytest -m docker` |
 | 7.2 Few rights, lock files, backups | 2026-12-31 | Database user `support_app` (migration 0013, `scripts/migrate.py`), `requirements*.lock` with hashes, `scripts/backup.py` and `scripts/restore.py`, `docker-compose.prod.yml`. Decision: no hosting for now (ADR-028) |
+| 7.3 Final documentation (**completes Phase 7**) | 2026-12-31 | README rewritten, [architecture](ARCHITECTURE.md), [demo script](DEMO.md), MIT license. Checked in a fresh copy; the rehearsal found two weaknesses in conversations |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
+
+**All phases of the plan are done.** What was asked for, and where the proof is:
+
+| Required | State | Proof |
+|---|---|---|
+| FastAPI backend | done | `tests/api/` |
+| PostgreSQL database | done | 13 migrations, `integration/test_database.py` |
+| Ingestion and chunking | done | `integration/test_rag.py`; 69 chunks loaded into an empty copy |
+| Embeddings | done | `live/`, `unit/llm/` |
+| Vector search | done | `integration/test_rag.py` |
+| Full-text search | done | `integration/test_keywords.py` |
+| Hybrid search with RRF | done; not used for follow-ups | `integration/test_hybrid.py`, [evaluation](EVALUATION.md) |
+| Grounded answers | done | `unit/rag/test_grounding.py` |
+| LangGraph workflow | done | `unit/workflow/test_graph.py` |
+| Escalation with a saved case | done | `integration/test_escalations.py`; phone test |
+| History, separate for each user | done; weaker after changes of topic | `integration/test_history.py`, known issues |
+| WhatsApp test integration | **partly** | real messages arrive; Meta doesn't deliver the replies without business verification. Complete with the mock and on Telegram |
+| Unit, integration and API tests | done | 1,404 passed |
+| Security tests | done | `-m security`, 40 attacks |
+| Reproducible evaluation | done | `evaluation/`, all replies saved |
+| Comparison with real results | done | [evaluation](EVALUATION.md) |
+| Docker Compose | done | `docker/test_stack.py`, 10 passed |
+| README, architecture, diagram | done | links checked, all 8 diagrams drawn |
+| Working demonstration | done | [script](DEMO.md), rehearsed twice; the video is up to the author |
+| Interview preparation | done | not in the repository |
 
 **7.2 Few rights, lock files, backups.** The bot no longer uses PostgreSQL's superuser, every package has a fixed version and hash, and encrypted backups can be made and are tested by restoring them (ADR-028). It stays on one computer: no hosting for now.
 
@@ -158,7 +184,7 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 
 ## Pending
 
-- 7.3: final documentation
+Nothing. Ideas are in the README under "What I would do next".
 
 ## Test log
 
@@ -317,9 +343,13 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-31 | Faults put into rights, scripts, compose and lock files on purpose (7.2) | 30: 29 caught. The missed one showed a check that PostgreSQL makes anyway; removed. Two were repeated because the first result proved nothing |
 | 2026-12-31 | `pip-audit` for the packages, Trivy for both images (7.2) | Packages: none. Bot image: 54 serious ones without a fix. Database image: 125, of which 38 have a fix, but not in a newer image |
 | 2026-12-31 | Real phone with Telegram, bot as its restricted database user (7.2) | `/privacy` mentions the backups; one question answered correctly in 3.5 s; a request for a person opened a case. No errors, no message text in the log |
+| 2026-12-31 | All tests again (7.3) | 1,404 and 10 passed |
+| 2026-12-31 | README followed in a fresh copy with an empty database (7.3) | Works. 69 chunks embedded. All links open, all 8 diagrams can be drawn |
+| 2026-12-31 | Demo script against the running copy, through the signed webhook (7.3) | First order: failed at a course code in the middle of a conversation, and a follow-up got the wrong subject (see Known issues). Final order: all 8 steps right, twice. The model followed the planted instruction both times, and the answer check stopped it |
 
 ## Known issues
 
+- **The search is weaker in the middle of a conversation** (7.3). Two failures seen while rehearsing the demo. First, "What is the prerequisite of EC-302?" is answered as a first question, but not after two others: every question within 30 minutes of an earlier one counts as a follow-up and gets vector search only, with two passages each for the message alone and with the earlier questions. Second, after one question about a course and one about the hostel gates, "And on Sunday?" was answered with "No buses run on Sunday": true, but the wrong subject. The search puts both earlier questions in front, and the course pushed the hostel rules out; with only the last question in front they are found. The answer check can't notice this. A change must be measured on conversations first; the evaluation sets hold almost only single questions.
 - **Backups run only by hand and stay on this computer** (7.2). Old ones are deleted only when a new one is made.
 - **Known vulnerabilities in the Linux packages of the images** (7.2), see ADR-028. Look again when new images come out.
 

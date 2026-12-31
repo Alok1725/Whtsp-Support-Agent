@@ -144,3 +144,81 @@ python -m evaluation.searches report    # tables above, searches.json, searches.
 ```
 
 Finished steps are only shown again. All replies are in `evaluation/results/answers-*-test*.json`; `searches.csv` has one line per reply.
+
+# Earlier measurements
+
+The steps before the comparison above. Each table describes the bot as it was then.
+
+### Measuring the search alone (3.1 to 3.3)
+
+`evaluation/retrieval_questions.json` holds 44 labelled questions of six types, each with the exact evidence it needs. These commands score a search on the development half. They need the database and ingested documents, and make no chat calls:
+
+```powershell
+python -m evaluation.retrieval                    # vector search
+python -m evaluation.retrieval --search keyword   # full-text search
+python -m evaluation.retrieval --search hybrid    # both, fused
+```
+
+Hit@3 counts questions with at least one needed piece of evidence in the first three passages; Recall@3 is the share of all needed pieces. Each half has 19 answerable questions, over 69 chunks:
+
+| Search | Hit@3, development half | Hit@3, held-back half | Recall@3, development half | Recall@3, held-back half |
+|---|---|---|---|---|
+| **Vector** | 17/19 | 19/19 | 0.87 | **1.00** |
+| Full-text | 15/19 | 14/19 | 0.71 | 0.71 |
+| Hybrid (weighted RRF) | 18/19 | 19/19 | 0.89 | 0.97 |
+
+The hybrid variant was chosen on the development half. The rule for using it was fixed before the held-back half was opened: a higher Recall@3 there. It was not met. Over all 38 questions both have a Recall@3 of 0.93 and win two questions each against the other. The set is small and self-written, and vector search was already perfect on the held-back half, so it could show no gain. The replies were compared later, [with another result](#what-the-numbers-mean).
+
+### Measuring the replies (4.1)
+
+`evaluation/answer_questions.json` holds 80 questions of ten types, checked by a person before the first run: facts, everyday wording, codes and typing errors, two documents, vague, unanswerable, off-topic and misleading ones. The bot's real workflow answers them, with the five best passages for the model, and rules grade the behaviour and the required facts:
+
+```powershell
+python -m evaluation.answers                   # the bot; about 40 chat calls; continues where it stopped
+python -m evaluation.answers --search vector   # vector search, as in the table
+```
+
+| Development half, 40 questions, two runs | |
+|---|---|
+| Correct | **38 and 39 of 40** |
+| Answered although it should have refused | 0 of 8 |
+| Refused although it should have answered | 0 of 25 |
+| Time per reply | median 3.8 and 3.1 s; 9 of 76 took over 30 s (repaired in 6.1) |
+
+With 40 self-written questions the 95% interval is about 83-99%. All replies are in `evaluation/results/`.
+
+### Does the reply mean the right thing?
+
+Rules can't see a wrong conclusion drawn from a right fact. For that, a second model from another provider (`openai/gpt-oss-120b` at Groq) judges the saved replies: grounded in the passages, correct, complete? The judge itself was tested first. A person graded 40 replies without being told which 20 were broken on purpose, and half of the 40 were kept for the test:
+
+| Test half, 20 replies | Bad replies caught | False alarms | Cohen's kappa |
+|---|---|---|---|
+| **LLM judge** | 10 of 10 | 1 of 10 | 0.90 |
+| Rules alone | 4 of 10 | 0 of 10 | 0.40 |
+
+In that milestone (4.2, three passages per question), the judge found nothing wrong with 36 of the bot's 38 different answers, and it found a wrong conclusion that the rules had accepted. Limits: 20 test replies (10 of 10 has a 95% interval of about 72-100%), one person, and errors written by the author.
+
+```powershell
+python -m evaluation.human        # a person grades the replies
+python -m evaluation.judge test   # needs GROQ_API_KEY; a finished run is only shown again
+```
+
+The bot itself never calls the judge.
+
+### Three passages or five?
+
+Two of the new questions failed with three passages because their evidence was in fourth place. So the bot was measured with three and five passages on the same 64 questions, 24 of them new, twice each. Rules graded every reply, a judge flagged suspicious ones, and a person decided about the flagged ones without knowing which they were. The rule for switching was fixed before five passages were measured:
+
+| 128 replies each, vector search | 3 passages | 5 passages (used now) |
+|---|---|---|
+| **Something wrong** | 10 | **6** |
+| in 48 replies to the 24 new questions | 7 | 1 |
+| in 80 replies to the 40 development questions | 3 | 5 |
+| Refused although the documents have the answer | 2 | 0 |
+| Tokens per reply | 636 | 888 |
+
+**This is a close result, not a proof.** Five passages find what three miss, but twice they mixed up similar courses in vague questions. Nearly identical replies sometimes got different verdicts. The person corrected three of 16 grades, two of them after seeing the result; as first graded it was 10 against 7. On the 40 held-back questions it was a tie, 6 wrong each. Two changes of the prompt were measured first. The rules saw no difference, so the prompt stayed as it was; later the judge found that one of them repaired a dropped condition in one question, which is worth another test.
+
+```powershell
+python -m evaluation.compare passages --judge cloudflare   # shows the saved comparison
+```
