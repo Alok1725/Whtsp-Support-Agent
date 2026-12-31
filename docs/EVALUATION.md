@@ -135,7 +135,7 @@ In every rejected reply the quote was correct and stood complete in another of t
 ## Repeat it
 
 ```powershell
-docker compose up -d --wait
+docker compose up -d --wait db
 python -m scripts.ingest
 python -m evaluation.searches ask       # about 300 Gemini calls; continues where it stopped
 python -m evaluation.searches judge     # needs GROQ_API_KEY; free quota: 100 replies a day

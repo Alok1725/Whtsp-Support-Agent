@@ -163,7 +163,22 @@ python -m evaluation.searches report   # shows the saved comparison
 - [Progress tracker](docs/PROGRESS.md): milestones, test log, decisions
 - [Decision records](docs/DECISIONS.md): why the main technical choices were made
 
-## Setup (Windows / PowerShell)
+## Start everything with Docker
+
+Needs only Docker Desktop. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`, `POSTGRES_PASSWORD` (any value) and `TELEGRAM_BOT_TOKEN` (from [@BotFather](https://t.me/BotFather)). Then:
+
+```powershell
+docker compose up -d --build --wait               # database, then migrations, then the bot
+docker compose exec app python -m scripts.ingest  # once, and after changing the documents
+docker compose logs -f app                        # what the bot is doing
+docker compose down                               # stop; the data stays in a volume
+```
+
+The documents are part of the image, so after editing them run the first command again, then the second. The bot answers as long as this computer is on. It restarts after a crash, but not by itself when Docker starts. Don't run it a second time outside Docker: Telegram allows one receiver per bot.
+
+The container runs without root rights on a read-only file system, and gets only the settings it needs. The port is open to this computer only. `python -m pytest -m docker` tests the containers with a database of their own.
+
+## Setup for development (Windows / PowerShell)
 
 Requires Python 3.11+ and Git.
 
@@ -192,12 +207,12 @@ python -m phase0.limitations           # reproduce and diagnose RAG failures (8 
 
 The documents in `data/college_docs/` are fictional.
 
-## Run the database and web server
+## Run the web server outside Docker
 
 In `.env`, set `APP_ENV=development`, your `GEMINI_API_KEY`, and values of your choice for `POSTGRES_PASSWORD`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET`. With Docker Desktop running:
 
 ```powershell
-docker compose up -d --wait
+docker compose up -d --wait db         # only the database
 python -m alembic upgrade head
 python -m scripts.ingest               # load data/college_docs; run again after editing them
 python -m uvicorn --factory app.main:create_app --reload --reload-dir app

@@ -9,9 +9,10 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 # --strict-markers: an unregistered (e.g. misspelled) marker is an error.
-# -m "not live and not eval": by default, skip tests that call paid/quota-limited
-#   external APIs. Run them explicitly with:  pytest -m live   /   pytest -m eval
-addopts = "-ra --strict-markers -m \"not live and not eval\""
+# -m "not live and not eval and not docker": by default, skip tests that call
+#   quota-limited external APIs, and those that build and start containers.
+#   Run them explicitly with:  pytest -m live   /   pytest -m docker
+addopts = "-ra --strict-markers -m \"not live and not eval and not docker\""
 
 markers = [
     "unit: fast, isolated tests with no external services",
@@ -19,5 +20,6 @@ markers = [
     "api: HTTP endpoint tests through the FastAPI test client",
     "security: tests from the security threat model",
     "live: calls a real external API (Gemini, Meta); consumes quota; skipped by default",
+    "docker: builds the image and starts the containers, with a database of their own",
     "eval: AI evaluation suite; slow and may consume quota; skipped by default",
 ]

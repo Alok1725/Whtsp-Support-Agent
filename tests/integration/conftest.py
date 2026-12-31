@@ -55,7 +55,7 @@ def alembic_config(test_settings: Settings) -> Config:
     try:
         asyncio.run(recreate_database(test_settings.database_url))
     except (OSError, TimeoutError) as error:
-        pytest.skip(f"PostgreSQL is not reachable ({type(error).__name__}): docker compose up -d")
+        pytest.skip(f"PostgreSQL is not reachable ({type(error).__name__}): docker compose up -d --wait db")
     config = Config("alembic.ini")
     config.attributes["url"] = test_settings.database_url
     command.upgrade(config, "head")

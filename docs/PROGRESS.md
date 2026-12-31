@@ -35,10 +35,19 @@ _Last updated: 2026-12-31_
 | 5.2 Prompt injection | 2026-12-30 | 66 attacks and honest questions, `python -m evaluation.attacks`. Contacts and every sentence of an answer are checked, invisible characters removed, `scripts.ingest` stops at suspicious sentences. Held-back attacks that reached the user: 8 of 40 before, 3 of 40 after |
 | 5.3 Data protection (**completes Phase 5**) | 2026-12-30 | `/delete` and `/privacy`; on request, text is erased at once and the rows are deleted a day later, so that the limits still hold (`app/services/retention.py`, node `erase`, migration 0012). PostgreSQL logs no rows or statements. Final [security report](SECURITY.md) |
 | 6.1 Slow replies (**completes Phase 6**) | 2026-12-31 | `app/llm/gemini.py` repeats refused calls itself: at most 10 s for an attempt, 20 s for all. 8% of the replies took over 10 s before; in the last 114 questions the longest took 7.0 s. No reranker, tracing or evaluation framework: no measured need (ADR-026) |
+| 7.1 The app in Docker | 2026-12-31 | `Dockerfile`, `.dockerignore`, services `migrate` and `app` in `docker-compose.yml`: one command starts everything. Abandoned messages are looked for every minute, not only at startup. `python -m pytest -m docker` |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
+
+**7.1 The app in Docker.** One command starts the database, the migrations and the bot (ADR-027). It still runs on one computer; whether and where to host it is decided in 7.2.
+
+| Measured on 2026-12-31 | |
+|---|---|
+| Image | 408 MB, of which our files are 0.5 MB; first build 38 s |
+| Start with an existing database | 4 s until healthy |
+| Memory without load | bot 110 MB, database 67 MB |
 
 **Phase 6, improvements for a measured need, is complete.** It had one: slow replies (6.1). 56 of 674 saved replies (8%) took over 10 s, most of them 32-33 s. Cause: when Gemini is overloaded it answers with 503 and `Retry-After: 30`, and the SDK slept that long without a log line. Now the adapter (`app/llm/gemini.py`) repeats calls itself, up to four attempts of at most 10 s within 20 s in total, and logs each failed one (ADR-026).
 
@@ -140,7 +149,8 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 
 ## Pending
 
-- Phase 7: Docker, deployment, documentation
+- 7.2: exact versions of all packages and a scan, a database role with fewer rights, backups, deployment
+- 7.3: final documentation
 
 ## Test log
 
@@ -290,9 +300,14 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-30 | `python -m evaluation.answers --run 3` to `7` (6.1) | See Current milestone. Interrupted by the daily quota, finished on 2026-12-31: 4 of 114 questions (3.5%) ended in "cannot answer", so the 2% limit was not met |
 | 2026-12-31 | `python -m pytest`, in two parallel parts, with the limit per attempt (6.1) | 1,357 passed: 1,196 without the database, 161 with it. Faults: 29 of 30 caught, the same one missed |
 | 2026-12-31 | `python -m evaluation.answers --run 8` to `10` (6.1) | 38, 38 and 38 of 40; 0 of 114 without an answer; longest 7.0 s |
+| 2026-12-31 | `python -m pytest`, in two parallel parts (7.1) | 1,368 passed: 1,206 without the database, 162 with it |
+| 2026-12-31 | `python -m pytest -m docker` (7.1) | 7 passed in 32 s, with a database, ports and volume of their own |
+| 2026-12-31 | Faults put into the containers, the compose file and the recovery on purpose (7.1) | 22: 21 caught at first; one test extended, now all |
+| 2026-12-31 | Real phone with Telegram, bot in Docker (7.1) | Three questions, one of them a follow-up, all answered correctly in 4.0 to 9.4 s. One call was refused twice as overloaded and rescued by the third attempt; no message text in the log |
 
 ## Known issues
 
+- **Connections from the container** (7.1): two stalled for 8-9 s, one to Telegram and one to Google. 300 more had no failure, so the cause is unknown. The bot repeats such calls by itself.
 - ~~The quote check rejects correct answers if a sentence is cut by the border of a chunk (4.3).~~ **Resolved on 2026-12-30:** overlapping neighbours are read as one text (ADR-022).
 - "This is not helping. Give me a human." isn't recognised as a request for a person (4.3).
 - **WhatsApp replies are not delivered:** Meta requires business verification with business documents before the account may send (error 131031). Receiving works. Telegram is used for real replies instead.
@@ -379,3 +394,4 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | Prompt injection limited by checking the answer in code, not by a better prompt or a second model | See ADR-024 in DECISIONS.md |
 | On request: erase the text at once, delete the rows a day later | See ADR-025 in DECISIONS.md |
 | Own retries within a total time instead of the SDK's; no reranker, tracing or evaluation framework | See ADR-026 in DECISIONS.md |
+| One image, a separate migration step, a restart only after a crash | See ADR-027 in DECISIONS.md |

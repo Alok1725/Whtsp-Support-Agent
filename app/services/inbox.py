@@ -15,13 +15,14 @@ channel accepted the reply. WhatsApp reports later whether it reached the user: 
 `record_statuses`.
 """
 
+import asyncio
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import array, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -39,17 +40,16 @@ logger = logging.getLogger(__name__)
 
 # A message still "processing" after this long was abandoned by a crash.
 CLAIM_TIMEOUT = timedelta(minutes=5)
+RECOVERY_SECONDS = 60
 
 # Later wins, whatever the order of arrival. "failed" is last: never lose a failure.
 _DELIVERY_ORDER = ("sent", "delivered", "read", "failed")
 
-_CLAIMABLE = or_(
-    InboundMessage.status == "received",
-    and_(
-        InboundMessage.status == "processing",
-        InboundMessage.claimed_at < func.now() - CLAIM_TIMEOUT,
-    ),
+_ABANDONED = and_(
+    InboundMessage.status == "processing",
+    InboundMessage.claimed_at < func.now() - CLAIM_TIMEOUT,
 )
+_CLAIMABLE = or_(InboundMessage.status == "received", _ABANDONED)
 
 
 class Inbox:
@@ -148,13 +148,26 @@ class Inbox:
                     extra={"inbound_id": message_id, "error_type": type(error).__name__},
                 )
 
-    async def recover(self) -> None:
-        """Process what an earlier run left unfinished. Called at startup."""
+    async def recover_forever(
+        self, *, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+    ) -> None:
+        """At startup, and then every minute. Runs until it is cancelled.
+
+        A restart takes seconds, so the message that the last run was answering is still
+        claimed at startup. Later rounds leave "received" ones to their channel.
+        """
+        await self.recover()
+        while True:
+            await sleep(RECOVERY_SECONDS)
+            await self.recover(_ABANDONED)
+
+    async def recover(self, which: ColumnElement[bool] = _CLAIMABLE) -> None:
+        """Process what an earlier run left unfinished."""
         try:
             async with self._sessions() as session:
                 ids = list(
                     await session.scalars(
-                        select(InboundMessage.id).where(self._available).order_by(InboundMessage.id)
+                        select(InboundMessage.id).where(self._available, which).order_by(InboundMessage.id)
                     )
                 )
         except Exception as error:

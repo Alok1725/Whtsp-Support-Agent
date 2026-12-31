@@ -1,5 +1,26 @@
-# The local database. The application itself runs outside Docker until Phase 7.
+# The whole system:   docker compose up -d --build --wait
+# Only the database:  docker compose up -d --wait db     (the bot then runs outside Docker)
+#
+# Values come from .env. A name without a value is passed on if it is set there.
 name: whatsapp-support-agent
+
+x-bot: &bot
+  build: .
+  image: whatsapp-support-agent
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+
+x-database: &database
+  POSTGRES_HOST: db  # The service's name on the network of the containers.
+  POSTGRES_PORT: 5432
+  POSTGRES_USER: ${POSTGRES_USER:-support}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  POSTGRES_DB: ${POSTGRES_DB:-support}
 
 services:
   db:
@@ -28,6 +49,42 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Brings the tables up to date and ends. If it fails, the bot doesn't start.
+  migrate:
+    <<: *bot
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    environment: *database
+    healthcheck: {disable: true}
+    depends_on:
+      db: {condition: service_healthy}
+
+  app:
+    <<: *bot
+    environment:
+      <<: *database
+      APP_ENV:
+      LOG_LEVEL:
+      GEMINI_API_KEY:
+      GEMINI_CHAT_MODEL:
+      GEMINI_EMBEDDING_MODEL:
+      USER_MESSAGES_PER_MINUTE:
+      USER_QUESTIONS_PER_DAY:
+      BOT_CALLS_PER_DAY:
+      WHATSAPP_VERIFY_TOKEN:
+      WHATSAPP_APP_SECRET:
+      WHATSAPP_SENDER:
+      WHATSAPP_ACCESS_TOKEN:
+      WHATSAPP_PHONE_NUMBER_ID:
+      TELEGRAM_BOT_TOKEN:
+      ADMIN_API_KEY:
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"  # This computer only.
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    # After a crash, but not whenever Docker starts: the bot would use quota unnoticed.
+    restart: on-failure:5
+    stop_grace_period: 30s
 
 volumes:
   pgdata:

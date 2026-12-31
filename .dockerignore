@@ -1,0 +1,9 @@
+# What the image may contain. Everything else stays out: .env, notes, tests, .git.
+*
+!requirements.txt
+!alembic.ini
+!app
+!migrations
+!scripts
+!data
+**/__pycache__

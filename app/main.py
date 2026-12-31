@@ -73,7 +73,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     tasks: list[asyncio.Task[None]] = []
     if app.state.inbox is not None:
         # In the background, so a long backlog doesn't delay startup.
-        tasks.append(asyncio.create_task(app.state.inbox.recover()))
+        tasks.append(asyncio.create_task(app.state.inbox.recover_forever()))
         tasks.append(asyncio.create_task(delete_forever(app.state.sessions)))
         if app.state.telegram is not None:
             tasks.append(asyncio.create_task(poll_forever(app.state.telegram, app.state.inbox)))

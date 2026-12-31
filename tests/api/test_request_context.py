@@ -7,6 +7,8 @@ import pytest
 from fastapi import BackgroundTasks, FastAPI
 from fastapi.testclient import TestClient
 
+from app.api.routes.health import database_probe
+
 pytestmark = pytest.mark.api
 
 SECRET = "secret-token-123"
@@ -42,6 +44,20 @@ def test_request_is_logged_with_status_and_duration(make_app, read_logs) -> None
     assert entry["status_code"] == 200
     assert entry["duration_ms"] >= 0
     assert entry["request_id"] == response.headers["X-Request-ID"]
+
+
+def test_a_passed_readiness_check_is_not_logged_but_a_failed_one_is(make_app, read_logs) -> None:
+    # Docker asks every 30 seconds.
+    app = make_app()
+    client = TestClient(app)
+    client.get("/ready")
+    assert [entry["status_code"] for entry in read_logs("request_completed")] == [503]
+
+    async def reachable() -> None: ...
+
+    app.dependency_overrides[database_probe] = lambda: reachable
+    assert client.get("/ready").status_code == 200
+    assert len(read_logs("request_completed")) == 1
 
 
 @pytest.mark.security

@@ -148,6 +148,33 @@ async def test_recovery_answers_messages_left_by_a_crash(sessions, inbox, whatsa
 
 
 @pytest.mark.anyio
+async def test_a_message_abandoned_shortly_before_the_start_is_answered_later(sessions, inbox, whatsapp) -> None:
+    # Docker restarts the bot within seconds, but a claim is respected for five minutes.
+    await inbox.store("whatsapp", [incoming(id="cut-off")])
+    claim = "UPDATE inbound_messages SET status = 'processing', claimed_at = now() - interval '{}'"
+    async with sessions.begin() as session:
+        await session.execute(text(claim.format("1 second")))
+    await inbox.store("whatsapp", [incoming(id="waiting")])
+    waits, sent = [], []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+        sent.append(len(whatsapp.sent))
+        if len(waits) == 1:
+            await inbox.store("whatsapp", [incoming(id="new")])  # The channel answers this one.
+            async with sessions.begin() as session:
+                await session.execute(
+                    text(claim.format("6 minutes") + " WHERE external_message_id = 'cut-off'"))
+        if len(waits) == 3:
+            raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        await inbox.recover_forever(sleep=sleep)
+    assert waits == [60, 60, 60] and sent == [1, 2, 2]
+    assert [message.reply_to for message in whatsapp.sent] == ["waiting", "cut-off"]
+
+
+@pytest.mark.anyio
 async def test_the_database_refuses_a_message_without_a_sender(sessions) -> None:
     async with sessions() as session:
         session.add(InboundMessage(channel="whatsapp", external_message_id="x", message_type="text",

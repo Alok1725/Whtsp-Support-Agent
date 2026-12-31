@@ -4,3 +4,4 @@
 -r requirements.txt
 
 pytest==9.2.0   # Test runner
+numpy==2.5.5    # Vector math of the experiments in phase0/. The bot doesn't need it.

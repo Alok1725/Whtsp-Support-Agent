@@ -43,7 +43,10 @@ class RequestContextMiddleware:
             if completed:
                 return
             completed = True
-            logger.info(
+            # Docker asks every 30 seconds. Only the answer "not ready" is news.
+            passed_check = scope["path"] == "/ready" and status_code == 200
+            logger.log(
+                logging.DEBUG if passed_check else logging.INFO,
                 "request_completed",
                 extra={
                     "method": scope["method"],
