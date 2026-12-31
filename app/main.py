@@ -68,6 +68,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "llm": app.state.llm is not None,
         },
     )
+    if app.state.engine is None:
+        logger.error("database_password_missing")  # POSTGRES_APP_PASSWORD
     if app.state.whatsapp is None:
         logger.error("whatsapp_sender_missing")  # The webhook answers 503.
     tasks: list[asyncio.Task[None]] = []
@@ -109,7 +111,7 @@ def create_app(settings: Settings | None = None, *, llm: LanguageModel | None = 
     app.state.settings = settings
     # Creating an engine opens no connection, so the app starts even while the
     # database is down; /ready reports that.
-    url = settings.database_url
+    url = settings.bot_database_url
     app.state.engine = create_database_engine(url) if url else None
     app.state.whatsapp = create_whatsapp_client(settings)
     token = settings.telegram_bot_token

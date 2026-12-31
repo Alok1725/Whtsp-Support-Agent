@@ -1,7 +1,8 @@
 # Development and test dependencies. Includes the runtime ones.
-# Install with:  python -m pip install -r requirements-dev.txt
+# Install with:  python -m pip install --require-hashes -r requirements-dev.lock
 
 -r requirements.txt
 
 pytest==9.2.0   # Test runner
 numpy==2.5.5    # Vector math of the experiments in phase0/. The bot doesn't need it.
+uv==0.14.0   # Writes the lock files and runs the scan (pip-audit)

@@ -36,12 +36,21 @@ _Last updated: 2026-12-31_
 | 5.3 Data protection (**completes Phase 5**) | 2026-12-30 | `/delete` and `/privacy`; on request, text is erased at once and the rows are deleted a day later, so that the limits still hold (`app/services/retention.py`, node `erase`, migration 0012). PostgreSQL logs no rows or statements. Final [security report](SECURITY.md) |
 | 6.1 Slow replies (**completes Phase 6**) | 2026-12-31 | `app/llm/gemini.py` repeats refused calls itself: at most 10 s for an attempt, 20 s for all. 8% of the replies took over 10 s before; in the last 114 questions the longest took 7.0 s. No reranker, tracing or evaluation framework: no measured need (ADR-026) |
 | 7.1 The app in Docker | 2026-12-31 | `Dockerfile`, `.dockerignore`, services `migrate` and `app` in `docker-compose.yml`: one command starts everything. Abandoned messages are looked for every minute, not only at startup. `python -m pytest -m docker` |
+| 7.2 Few rights, lock files, backups | 2026-12-31 | Database user `support_app` (migration 0013, `scripts/migrate.py`), `requirements*.lock` with hashes, `scripts/backup.py` and `scripts/restore.py`, `docker-compose.prod.yml`. Decision: no hosting for now (ADR-028) |
 
 Remote: https://github.com/Alok1725/Whtsp-Support-Agent. Each milestone is committed and pushed when it is completed.
 
 ## Current milestone
 
-**7.1 The app in Docker.** One command starts the database, the migrations and the bot (ADR-027). It still runs on one computer; whether and where to host it is decided in 7.2.
+**7.2 Few rights, lock files, backups.** The bot no longer uses PostgreSQL's superuser, every package has a fixed version and hash, and encrypted backups can be made and are tested by restoring them (ADR-028). It stays on one computer: no hosting for now.
+
+| Checked on 2026-12-31 | |
+|---|---|
+| Known vulnerabilities in the 60 Python packages | none |
+| The real database after the upgrade, compared with the backup | identical, except 7 messages that the hourly clean-up had to delete |
+| As the bot's user: run a program, drop a table, change a document | all refused |
+
+**7.1 The app in Docker.** One command starts the database, the migrations and the bot (ADR-027).
 
 | Measured on 2026-12-31 | |
 |---|---|
@@ -149,7 +158,6 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 
 ## Pending
 
-- 7.2: exact versions of all packages and a scan, a database role with fewer rights, backups, deployment
 - 7.3: final documentation
 
 ## Test log
@@ -304,8 +312,16 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 | 2026-12-31 | `python -m pytest -m docker` (7.1) | 7 passed in 32 s, with a database, ports and volume of their own |
 | 2026-12-31 | Faults put into the containers, the compose file and the recovery on purpose (7.1) | 22: 21 caught at first; one test extended, now all |
 | 2026-12-31 | Real phone with Telegram, bot in Docker (7.1) | Three questions, one of them a follow-up, all answered correctly in 4.0 to 9.4 s. One call was refused twice as overloaded and rescued by the third attempt; no message text in the log |
+| 2026-12-31 | `python -m pytest`, in two parallel parts (7.2) | 1,404 passed: 1,223 without the database, 181 with it, those of the bot as its restricted user |
+| 2026-12-31 | `python -m pytest -m docker` (7.2) | 10 passed in 72 s, including a new password and a real backup and restore |
+| 2026-12-31 | Faults put into rights, scripts, compose and lock files on purpose (7.2) | 30: 29 caught. The missed one showed a check that PostgreSQL makes anyway; removed. Two were repeated because the first result proved nothing |
+| 2026-12-31 | `pip-audit` for the packages, Trivy for both images (7.2) | Packages: none. Bot image: 54 serious ones without a fix. Database image: 125, of which 38 have a fix, but not in a newer image |
+| 2026-12-31 | Real phone with Telegram, bot as its restricted database user (7.2) | `/privacy` mentions the backups; one question answered correctly in 3.5 s; a request for a person opened a case. No errors, no message text in the log |
 
 ## Known issues
+
+- **Backups run only by hand and stay on this computer** (7.2). Old ones are deleted only when a new one is made.
+- **Known vulnerabilities in the Linux packages of the images** (7.2), see ADR-028. Look again when new images come out.
 
 - **Connections from the container** (7.1): two stalled for 8-9 s, one to Telegram and one to Google. 300 more had no failure, so the cause is unknown. The bot repeats such calls by itself.
 - ~~The quote check rejects correct answers if a sentence is cut by the border of a chunk (4.3).~~ **Resolved on 2026-12-30:** overlapping neighbours are read as one text (ADR-022).
@@ -329,13 +345,13 @@ The set is small: 17 of 19 has a 95% interval of about 69-97%. The other 22 ques
 - ~~"I don't want to talk to a human" opens a case, and "Can a staff member call me back?" is not recognised (4.1).~~ **Resolved in 4.2b.** "I feel stressed and want to talk to someone in private" still counts as a request for staff.
 - With several parts in a question, the model sometimes uses only part of the evidence it has. It then says that the answer may be incomplete (4.1).
 - Staff share one key. Wrong attempts are not limited on purpose (ADR-023).
-- The application uses PostgreSQL's superuser; it should have its own role with fewer rights (5.1).
+- ~~The application uses PostgreSQL's superuser (5.1).~~ **Resolved in 7.2.**
 - Users who misuse the escalation are not detected. Possible: a limit of cases per day, or muting by staff. To be decided.
 - **Slow replies** (repaired in 6.1: at most 20 s per call): up to 1 in 10 replies took over 30 s, because the SDK waited as long as an overloaded Gemini asked. Replies of 5-11 s remain; that is mostly Gemini's own time. On Telegram a slow call also delays every other user, since messages are answered one after another.
 - Intents are recognised by English rules. Everything else counts as a question.
 - Not yet seen with the real Meta: duplicate or out-of-order deliveries. Tests cover both.
 - Meta's temporary access token expires within hours. Longer use needs a system user token.
-- `failed` messages are not retried automatically, and recovery runs only at startup.
+- `failed` messages are not retried automatically.
 - ~~PostgreSQL's own log prints the values of a row that it rejects.~~ **Resolved in 5.3.** An error line itself can still quote a value.
 - After a deletion, old bytes stay in PostgreSQL's files until `VACUUM`, and in the write-ahead log for a while (5.3, measured). Disk encryption is needed before real use.
 - Google's terms forbid personal data on the free tier and services that people under 18 are likely to use (5.3).

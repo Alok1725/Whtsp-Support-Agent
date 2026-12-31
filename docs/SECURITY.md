@@ -41,7 +41,7 @@ The numbers LLM01 to LLM10 are those of the [OWASP Top 10 for LLM applications, 
 | **Huge or malformed bodies** | At most 4 MB, then schema validation; unreadable but signed bodies are acknowledged and dropped | `api/test_whatsapp_webhook.py` | Done |
 | **Reading another user's conversation** (LLM02) | Memory is selected by channel and sender in SQL; the model has no way to ask for more | `integration/test_history.py` | Done |
 | **Guessing the staff key** | At least 16 characters, compared in constant time; without a key the endpoints don't exist | `api/test_admin.py`, `unit/core/test_config.py` | Done; [no lockout on purpose](#why-wrong-staff-keys-lock-nobody-out) |
-| **SQL injection** | Values are always parameters; search words are never parsed as search operators | `integration/test_database.py`, `integration/test_keywords.py` | Done |
+| **SQL injection** | Values are always parameters; search words are never parsed as search operators. If one succeeds anyway: the bot's database user can't change documents or tables, or run programs | `integration/test_database.py`, `integration/test_keywords.py`, `integration/test_roles.py` | Done. It could still read and change conversations |
 | **Secrets or messages in logs and errors** (LLM02) | Secrets have a type that hides them; logs hold our own row IDs and never text; errors answer with a generic 500 | `unit/core/`, `api/test_request_context.py`, `unit/telegram/test_client.py`, `integration/test_erasure.py` | Done. PostgreSQL's log no longer holds rows or statements, but [an error line can still quote a value](#personal-data) |
 | **Forged log lines** | JSON logging escapes line breaks | `unit/core/test_logging.py` | Done |
 | **Instructions hidden in a question or document** (LLM01) | Sources, earlier messages and the question are escaped and separated; quotes, contacts, numbers and every sentence of the reply are checked by code; invisible characters are removed | `unit/rag/test_prompt.py`, `unit/rag/test_grounding.py`, `unit/core/test_text.py`, [40 attacks](#prompt-injection-measured) | Reduced, not solved: 3 of 40 still reached the user. **Open: false sentences in documents** |
@@ -50,7 +50,7 @@ The numbers LLM01 to LLM10 are those of the [OWASP Top 10 for LLM applications, 
 | **Learning the system prompt** (LLM08) | It holds no secret, and it is public in this repository | | Accepted |
 | **Poisoned documents** (LLM05, LLM09) | Only a command on the server adds documents; users can't. It refuses hidden text and stops at sentences that speak to an AI or contain a contact, until a person has read them. One public collection: there is nothing in it that a user may not see | `unit/rag/test_screening.py`, `unit/scripts/test_ingest.py`, `unit/rag/test_documents.py` | Done. **Open: nothing shows that an ordinary-looking sentence is false** |
 | **Dangerous output** (LLM10) | Replies are sent as plain text, never run and never shown as HTML | `unit/rag/test_grounding.py` | Done |
-| **A harmful package** (LLM04) | Exact versions of the direct dependencies | | **Open: indirect ones aren't pinned, no vulnerability scan** (Phase 7) |
+| **A harmful package** (LLM04) | Every package, also indirect ones, has a fixed version and a hash; the images are pinned by digest. Scan with `pip-audit` (command in the README) | `unit/test_lock.py`, `unit/test_compose.py` | Done: no known vulnerability in the Python packages on 2026-12-31. **Open: the images' Linux packages have some**, see [ADR-028](DECISIONS.md) |
 | **Somebody takes over the bot's process** | In Docker it isn't root, has no extra rights, can't write files, and gets no key that it doesn't need. The image holds no `.env` and no tests. All ports are open to this computer only | `unit/test_compose.py`, `docker/test_stack.py` | Done |
 | **User data sent where it shouldn't go** | LangSmith tracing is switched off in code; Gemini is asked not to store requests | `unit/workflow/test_graph.py` | Questions still go to Google, so made-up data only |
 | **Personal data kept too long** | Deleted after 30 days, except unfinished cases; users can delete theirs at any time | `integration/test_history.py`, `integration/test_erasure.py` | Done, see [below](#personal-data) |
@@ -148,7 +148,8 @@ python -m evaluation.attacks held_back --label after   # shows the saved results
 **What deleting doesn't reach:**
 - The same person's messages on the other channel. The bot can't know that a Telegram chat and a WhatsApp number belong together, so they must ask in both.
 - What Google, Telegram or Meta have received.
-- **Traces on disk.** PostgreSQL marks old row versions as dead and overwrites them later. In a test, the text was still in the table's file until `VACUUM`, and in the write-ahead log after that. No query finds it, but somebody with the disk could. That needs an encrypted disk. There are no backups yet; they would need their own time limit.
+- **Traces on disk.** PostgreSQL marks old row versions as dead and overwrites them later. In a test, the text was still in the table's file until `VACUUM`, and in the write-ahead log after that. No query finds it, but somebody with the disk could. That needs an encrypted disk. Backups are encrypted, see the next point.
+- **Backups.** They are encrypted and deleted after 7 days, but only when a new one is made. Until then a copy holds the deleted data, and `/privacy` says so. Whoever restores one must repeat the deletions made since. The key is in `.env` on the same computer: the encryption protects copies kept elsewhere, not against somebody who has this computer.
 - A WhatsApp delivery report that arrives more than a day later. It holds a message ID, no text, and goes after 30 days.
 - **A user can also delete evidence,** for example of abuse towards the staff. That was accepted: a helpdesk isn't an archive.
 
@@ -163,8 +164,8 @@ A lockout protects short passwords that people choose. This key is random and ha
 Missing for a real college, besides the open points above:
 
 - **One shared staff key.** Nobody can see who answered a case, and one person can't be removed without changing it for all. Real use needs accounts.
-- **The application connects to PostgreSQL as its superuser.** It needs a role that can only read and write its own tables.
-- **HTTPS, a proxy with request limits, encrypted backups** (Phase 7).
+- **HTTPS and a proxy with request limits.** `docker-compose.prod.yml` prepares the rest.
+- **Backups that run by themselves and are kept elsewhere.**
 - **`APP_ENV=production`.** It is the default; `development` shows `/docs` to everyone who can reach the server.
 - **Another agreement with the LLM provider.** [Google's terms](https://ai.google.dev/gemini-api/terms) say: "Do not submit sensitive, confidential, or personal information to the Unpaid Services." They also forbid services that people under 18 are likely to use, which a college must check.
 - **Encryption of the stored data.** Telegram's terms (section 4.4) require it "at rest", with the key kept elsewhere. Here it depends on the computer's disk encryption.

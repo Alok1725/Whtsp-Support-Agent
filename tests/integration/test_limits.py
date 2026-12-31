@@ -4,7 +4,7 @@ import asyncio
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.database.models import InboundMessage
@@ -129,10 +129,11 @@ async def test_the_daily_limit_of_a_user(sessions) -> None:
     assert await desk.say("When?", user="2") == ANSWER
 
 
-async def test_whoever_is_limited_can_still_greet_and_reach_a_person(sessions) -> None:
+async def test_whoever_is_limited_can_still_greet_and_reach_a_person(sessions, owner_sessions) -> None:
     for limits, notice in (({"day": 1}, replies.USER_DAY_LIMIT), ({"calls": 1}, replies.BOT_DAY_LIMIT)):
         desk = make(sessions, **limits)
-        await desk.run_sql("TRUNCATE inbound_messages, answers, escalations")
+        async with owner_sessions.begin() as session:
+            await session.execute(text("TRUNCATE inbound_messages, answers, escalations"))
         await desk.say("When?")
         assert await desk.say("When?") == notice
         assert await desk.say("Hello") == replies.GREETING

@@ -27,6 +27,12 @@ QUESTIONS = [Question("1", "direct", "dev", "hostel gates", (("hostel", "gates c
              Question("3", "no_answer", "dev", "pool", ())]
 
 
+@pytest.fixture
+def sessions(owner_sessions):
+    """The evaluation is a tool of the developer and uses the owner's connection."""
+    return owner_sessions
+
+
 async def test_every_question_is_searched_and_scored(sessions, tmp_path) -> None:
     await ingest(sessions, FakeLLM(), DOCUMENTS)
     outcomes = await evaluate(sessions, vector_search(sessions, FakeLLM(), QueryCache(tmp_path / "q.json")), QUESTIONS)

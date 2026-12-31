@@ -19,8 +19,8 @@ TEXTS = {
 
 
 @pytest.fixture
-async def find(sessions):
-    await ingest(sessions, FakeLLM(), [SourceDocument(key, key.title(), body) for key, body in TEXTS.items()])
+async def find(sessions, owner_sessions):
+    await ingest(owner_sessions, FakeLLM(), [SourceDocument(key, key.title(), body) for key, body in TEXTS.items()])
 
     async def run(question: str, limit: int = 10) -> list[str]:
         async with sessions() as session:
@@ -69,10 +69,10 @@ async def test_operators_and_sql_are_only_words(find, hostile) -> None:
     assert await find("library") == ["library"]
 
 
-async def test_the_database_keeps_the_words_up_to_date(sessions) -> None:
+async def test_the_database_keeps_the_words_up_to_date(owner_sessions) -> None:
     # A generated column: an UPDATE outside our code changes it as well.
-    await ingest(sessions, FakeLLM(), [SourceDocument("a", "A", "old words")])
-    async with sessions.begin() as session:
+    await ingest(owner_sessions, FakeLLM(), [SourceDocument("a", "A", "old words")])
+    async with owner_sessions.begin() as session:
         await session.execute(text("UPDATE chunks SET content = 'swimming pool'"))
         assert len(await keyword_search(session, "swimming", limit=3)) == 1
         assert await keyword_search(session, "words", limit=3) == []

@@ -18,10 +18,11 @@ WELCOME = (
     "for example: When do the hostel gates close?\n\n"
     "Please don't send private details. /privacy shows what I store, /delete deletes it."
 )
-# The times are those of services/retention.py.
+# The times are those of services/retention.py and scripts/backup.py.
 PRIVACY = (
     "What I store: your messages, my answers, and your chat ID or phone number, for 30 days. "
-    "While the college staff still have a request from you, I keep them until it is closed.\n\n"
+    "While the college staff still have a request from you, I keep them until it is closed. "
+    "Encrypted backup copies are normally deleted after 7 days.\n\n"
     "Who can read it: the college staff, if you ask for a person or if I can't confirm an "
     "answer. Your questions also go to Google, whose AI writes the answers. Google may use "
     "them to improve its products, and people there may read them.\n\n"
@@ -37,7 +38,7 @@ CONFIRM_DELETION = (
 DELETED = (
     "Done. Your messages, my answers and your requests to the staff are deleted.\n\n"
     "For about a day I still keep when you wrote, but not what, so that nobody can get "
-    "around my limits. This chat itself is stored by the app you are using: you can delete "
+    "around my limits. Encrypted backup copies are normally deleted after 7 days. This chat itself is stored by the app you are using: you can delete "
     "it there. I can't delete what Google has received."
 )
 NOT_DELETED = "Sorry, I could not delete your data. Please send /delete again later."

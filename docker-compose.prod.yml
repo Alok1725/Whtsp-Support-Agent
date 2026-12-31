@@ -1,0 +1,11 @@
+# What differs on a server that others can reach:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
+#
+# HTTPS isn't part of it: a proxy on the server (such as Caddy) ends it and passes requests
+# on to 127.0.0.1:8000. Telegram alone needs neither a proxy nor a domain.
+services:
+  db:
+    ports: !reset []  # Only the containers reach the database.
+  app:
+    environment:
+      APP_ENV: production  # Whatever .env says. Hides /docs, refuses the WhatsApp mock.

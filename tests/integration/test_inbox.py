@@ -184,9 +184,9 @@ async def test_the_database_refuses_a_message_without_a_sender(sessions) -> None
 
 
 @pytest.mark.anyio
-async def test_the_whole_path_over_http(sessions, test_settings, restore_logging) -> None:
+async def test_the_whole_path_over_http(sessions, owner_sessions, test_settings, restore_logging) -> None:
     settings = test_settings.model_copy(update={"whatsapp_app_secret": SecretStr("s")})
-    await ingest(sessions, FakeLLM(), [SourceDocument("hostel", "Hostel Rules", "Gates close at 10 PM.")])
+    await ingest(owner_sessions, FakeLLM(), [SourceDocument("hostel", "Hostel Rules", "Gates close at 10 PM.")])
     app = create_app(settings, llm=FakeLLM(draft("At 10 PM.")))
     body = to_bytes(webhook(text_message("When do the hostel gates close?")))
 

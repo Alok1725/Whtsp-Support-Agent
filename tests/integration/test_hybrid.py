@@ -19,8 +19,8 @@ async def run(sessions, *, vector_of: str, question: str, limit: int = 3):
 
 
 @pytest.fixture(autouse=True)
-async def documents(sessions) -> None:
-    await ingest(sessions, FakeLLM(), [SourceDocument(k, k.title(), v) for k, v in TEXTS.items()])
+async def documents(owner_sessions) -> None:
+    await ingest(owner_sessions, FakeLLM(), [SourceDocument(k, k.title(), v) for k, v in TEXTS.items()])
 
 
 async def test_each_search_contributes(sessions) -> None:

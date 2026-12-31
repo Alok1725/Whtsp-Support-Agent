@@ -15,6 +15,7 @@ from app.services import replies
 from app.services.history import Context, Limit, Turn
 from app.services.replies import MAX_QUESTION_CHARACTERS
 from app.services.retention import KEEP, KEEP_ERASED
+from scripts import backup
 from app.workflow.graph import Workflow
 from app.workflow.state import State
 from tests.fakes import INVENTED, NOTHING_FOUND, PASSAGES, FakeLLM, FakeRetriever, draft
@@ -381,4 +382,6 @@ async def test_the_model_cannot_delete_anything() -> None:
 def test_the_texts_name_the_commands_and_the_real_times() -> None:
     assert "/privacy" in replies.WELCOME and "/delete" in replies.WELCOME
     assert f"{KEEP.days} days" in replies.PRIVACY and "/delete" in replies.PRIVACY
+    for reply in (replies.PRIVACY, replies.DELETED):
+        assert "backup" in reply and f"{backup.KEEP.days} days" in reply
     assert KEEP_ERASED.days == 1 and "a day" in replies.DELETED

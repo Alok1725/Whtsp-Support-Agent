@@ -6,8 +6,9 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /srv
 
 # Before the code: a layer is built again only if something above it or in it changed.
-COPY requirements.txt .
-RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore -r requirements.txt
+# Every package has a hash in the lock file; another file under the same name is refused.
+COPY requirements.lock .
+RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore --require-hashes -r requirements.lock
 
 # .dockerignore lists what may come in. The files belong to root, the bot only reads them.
 COPY . .

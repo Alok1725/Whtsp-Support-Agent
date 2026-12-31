@@ -12,6 +12,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
 
+# The bot's database user. Migration 0013 creates it and lists its rights.
+BOT_ROLE = "support_app"
+
+
 class Settings(BaseSettings):
     """Validated configuration. An invalid value stops the app at startup."""
 
@@ -36,7 +40,9 @@ class Settings(BaseSettings):
     postgres_port: int = 5432
     postgres_db: str = "support"
     postgres_user: str = "support"
+    # The owner of the tables: for migrations and loading documents. The bot uses BOT_ROLE.
     postgres_password: SecretStr | None = None
+    postgres_app_password: SecretStr | None = None
 
     # Without a key the bot runs, but says that it can't answer questions.
     gemini_api_key: SecretStr | None = None
@@ -67,14 +73,22 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> URL | None:
-        """The SQLAlchemy URL, or None when no password is configured."""
-        if self.postgres_password is None:
+        """The owner's SQLAlchemy URL, or None when no password is configured."""
+        return self._database_url(self.postgres_user, self.postgres_password)
+
+    @property
+    def bot_database_url(self) -> URL | None:
+        """The URL with few rights. Without its password None, never the owner's instead."""
+        return self._database_url(BOT_ROLE, self.postgres_app_password)
+
+    def _database_url(self, user: str, password: SecretStr | None) -> URL | None:
+        if password is None:
             return None
         # URL.create escapes special characters and masks the password when printed.
         return URL.create(
             "postgresql+asyncpg",
-            username=self.postgres_user,
-            password=self.postgres_password.get_secret_value(),
+            username=user,
+            password=password.get_secret_value(),
             host=self.postgres_host,
             port=self.postgres_port,
             database=self.postgres_db,
@@ -97,6 +111,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "postgres_password",
+        "postgres_app_password",
         "gemini_api_key",
         "whatsapp_verify_token",
         "whatsapp_app_secret",

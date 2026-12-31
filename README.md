@@ -165,18 +165,38 @@ python -m evaluation.searches report   # shows the saved comparison
 
 ## Start everything with Docker
 
-Needs only Docker Desktop. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`, `POSTGRES_PASSWORD` (any value) and `TELEGRAM_BOT_TOKEN` (from [@BotFather](https://t.me/BotFather)). Then:
+Needs only Docker Desktop. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`, `POSTGRES_PASSWORD` and `POSTGRES_APP_PASSWORD` (two values of your choice) and `TELEGRAM_BOT_TOKEN` (from [@BotFather](https://t.me/BotFather)). Then:
 
 ```powershell
 docker compose up -d --build --wait               # database, then migrations, then the bot
-docker compose exec app python -m scripts.ingest  # once, and after changing the documents
+docker compose run --rm ingest                    # once, and after changing the documents
 docker compose logs -f app                        # what the bot is doing
 docker compose down                               # stop; the data stays in a volume
 ```
 
 The documents are part of the image, so after editing them run the first command again, then the second. The bot answers as long as this computer is on. It restarts after a crash, but not by itself when Docker starts. Don't run it a second time outside Docker: Telegram allows one receiver per bot.
 
-The container runs without root rights on a read-only file system, and gets only the settings it needs. The port is open to this computer only. `python -m pytest -m docker` tests the containers with a database of their own.
+The container runs without root rights on a read-only file system, and gets only the settings it needs. The bot has a database user of its own (`support_app`): it reads the documents, reads and writes messages and cases, and can do nothing else. It doesn't know the owner's password. The port is open to this computer only. `python -m pytest -m docker` tests the containers with a database of their own.
+
+**On a server** that others can reach, add the file `docker-compose.prod.yml`. It switches to production settings and closes the database's port. HTTPS needs a proxy in front, such as Caddy; Telegram alone needs none.
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
+```
+
+## Backups
+
+Needs the setup for development below, a `BACKUP_KEY` in `.env` (`.env.example` shows how to make one) and the running database.
+
+```powershell
+python -m scripts.backup          # an encrypted copy in .cache/backups; deletes copies older than 7 days
+python -m scripts.restore         # practice: restores the newest, compares the numbers of rows, removes it again
+python -m scripts.restore --keep  # for real: into the new database support_restored
+```
+
+- **Keep a copy of `BACKUP_KEY` and of the files somewhere else.** Without the key no backup can be opened, and copies on the same disk don't help if the disk breaks.
+- Nothing runs by itself. Old copies are deleted only when a new one is made, so run it every day, for example with the Windows Task Scheduler.
+- After a real restore, set `POSTGRES_DB=support_restored` in `.env` and start again. The old database stays. Data that users deleted after the backup is back and must be deleted again.
 
 ## Setup for development (Windows / PowerShell)
 
@@ -188,7 +208,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
 # 2. Install dependencies (runtime + test tools)
-python -m pip install -r requirements-dev.txt
+python -m pip install --require-hashes -r requirements-dev.lock
 
 # 3. Create your local config from the template, then fill in values
 Copy-Item .env.example .env
@@ -196,6 +216,12 @@ Copy-Item .env.example .env
 
 If activation fails with "running scripts is disabled", run once:
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+
+`requirements*.txt` list what we chose; the `.lock` files hold every package with version and hash, and are what gets installed. How to write them again is explained in `requirements.txt`. To look for known vulnerabilities:
+
+```powershell
+python -m uv tool run pip-audit -r requirements-dev.lock --disable-pip
+```
 
 ## Phase 0: RAG by hand
 
@@ -209,11 +235,11 @@ The documents in `data/college_docs/` are fictional.
 
 ## Run the web server outside Docker
 
-In `.env`, set `APP_ENV=development`, your `GEMINI_API_KEY`, and values of your choice for `POSTGRES_PASSWORD`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET`. With Docker Desktop running:
+In `.env`, set `APP_ENV=development`, your `GEMINI_API_KEY`, and values of your choice for `POSTGRES_PASSWORD`, `POSTGRES_APP_PASSWORD`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET`. With Docker Desktop running:
 
 ```powershell
 docker compose up -d --wait db         # only the database
-python -m alembic upgrade head
+python -m scripts.migrate              # tables, and the bot's database user
 python -m scripts.ingest               # load data/college_docs; run again after editing them
 python -m uvicorn --factory app.main:create_app --reload --reload-dir app
 ```

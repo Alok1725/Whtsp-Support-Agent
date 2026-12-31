@@ -13,6 +13,9 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+from cryptography.fernet import Fernet
+
+from scripts import backup, restore
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = "support-agent-test"
@@ -26,7 +29,8 @@ def compose(*arguments: str, check: bool = True, **variables: str) -> subprocess
     result = subprocess.run(
         ["docker", "compose", "-p", PROJECT, "--env-file", ".env.example", *arguments],
         cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace", timeout=600,
-        env=os.environ | {"POSTGRES_PASSWORD": "only-for-tests", "POSTGRES_PORT": "5765",
+        env=os.environ | {"POSTGRES_PASSWORD": "only-for-tests",
+                          "POSTGRES_APP_PASSWORD": "only-for-the-bot", "POSTGRES_PORT": "5765",
                           "APP_PORT": PORT} | variables,
     )
     assert not check or result.returncode == 0, result.stderr[-2000:]
@@ -80,7 +84,7 @@ def test_one_command_starts_an_empty_database_and_the_bot() -> None:
 
 @pytest.mark.security
 def test_the_image_holds_no_secrets_notes_or_tests() -> None:
-    assert set(run("ls", "-A").split()) == {"alembic.ini", "app", "data", "migrations", "requirements.txt", "scripts"}
+    assert set(run("ls", "-A").split()) == {"alembic.ini", "app", "data", "migrations", "requirements.lock", "scripts"}
 
 
 @pytest.mark.security
@@ -92,8 +96,51 @@ def test_the_bot_is_not_root_and_cannot_change_its_files() -> None:
 
 
 def test_the_documents_can_be_loaded_from_the_container() -> None:
-    result = compose("exec", "-T", "app", "python", "-m", "scripts.ingest", check=False)
+    result = compose("run", "--rm", "-T", "ingest", check=False)
     assert "Set GEMINI_API_KEY" in result.stderr  # It starts; without a key it stops there.
+
+
+@pytest.mark.security
+def test_the_bot_cannot_take_over_the_database() -> None:
+    environment = run("env")
+    assert "only-for-the-bot" in environment and "only-for-tests" not in environment
+    connections = sql("SELECT DISTINCT usename FROM pg_stat_activity WHERE client_addr IS NOT NULL")
+    assert connections == "support_app"
+
+
+def test_a_new_password_works_after_a_restart() -> None:
+    compose("up", "-d", "--wait", POSTGRES_APP_PASSWORD="changed'\"$x")
+    assert ready()
+    compose("up", "-d", "--wait")
+    assert ready()
+
+
+def test_a_backup_can_be_restored(monkeypatch, tmp_path) -> None:
+    """With the real pg_dump and pg_restore, through the commands the user runs."""
+    environment = {"COMPOSE_PROJECT_NAME": PROJECT, "COMPOSE_ENV_FILES": ".env.example",
+                   "POSTGRES_PASSWORD": "only-for-tests", "POSTGRES_APP_PASSWORD": "only-for-the-bot",
+                   "BACKUP_KEY": Fernet.generate_key().decode()}
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    sql("INSERT INTO documents (source_key, title, content_hash) VALUES ('d', 'Ünïcode title', 'h')")
+    path = backup.run(tmp_path)
+    assert b"title" not in path.read_bytes()
+    before = sql("SELECT * FROM documents")
+    # Practice: the numbers of rows agree, and nothing is left behind.
+    assert all(restored == now for restored, now in restore.run(path).values())
+    assert sql("SELECT count(*) FROM pg_database WHERE datname LIKE '%restored%'") == "0"
+    # For real: into a new database, the old one stays as it is.
+    sql("DELETE FROM documents")
+    assert restore.run(path, keep=True)["documents"] == (1, 0)
+    kept = compose("exec", "-T", "db", "psql", "-U", "support", "-d", "support_restored", "-Atc",
+                   "SELECT * FROM documents").stdout.strip()
+    assert kept == before
+    with pytest.raises(SystemExit, match="exists"):
+        restore.run(path, keep=True)
+    # The bot works with it and has the same rights.
+    compose("up", "-d", "--wait", POSTGRES_DB="support_restored")
+    assert ready()
+    compose("up", "-d", "--wait")
 
 
 def test_a_crash_is_repaired() -> None:

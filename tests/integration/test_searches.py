@@ -15,6 +15,12 @@ TEXTS = {"hostel": "Gates close at 10 PM.", "fees": "Tuition fees are high.", "m
          "exam": "Marks are published."}
 
 
+@pytest.fixture
+def sessions(owner_sessions):
+    """The evaluation is a tool of the developer and uses the owner's connection."""
+    return owner_sessions
+
+
 @pytest.fixture(autouse=True)
 async def documents(sessions) -> None:
     await ingest(sessions, FakeLLM(), [SourceDocument(k, k.title(), v) for k, v in TEXTS.items()])

@@ -1,6 +1,6 @@
 # What the image may contain. Everything else stays out: .env, notes, tests, .git.
 *
-!requirements.txt
+!requirements.lock
 !alembic.ini
 !app
 !migrations

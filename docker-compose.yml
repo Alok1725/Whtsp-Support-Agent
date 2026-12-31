@@ -18,13 +18,20 @@ x-bot: &bot
 x-database: &database
   POSTGRES_HOST: db  # The service's name on the network of the containers.
   POSTGRES_PORT: 5432
+  POSTGRES_DB: ${POSTGRES_DB:-support}
+
+# Owns the tables. The bot doesn't get this, but a user with few rights.
+x-owner: &owner
   POSTGRES_USER: ${POSTGRES_USER:-support}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-  POSTGRES_DB: ${POSTGRES_DB:-support}
+
+x-bot-user: &bot-user
+  POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in .env}
 
 services:
   db:
-    image: pgvector/pgvector:1.0.0-pg18  # PostgreSQL 18 with pgvector 1.0.0
+    # The digest pins the exact image.
+    image: pgvector/pgvector:1.0.0-pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d  # PostgreSQL 18 with pgvector 1.0.0
     # Its log must not hold users' messages. By default, a failed statement logs the
     # whole row (DETAIL) and the SQL (STATEMENT). An error line itself can still quote
     # a value.
@@ -37,8 +44,7 @@ services:
       - -c
       - log_parameter_max_length=0
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-support}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      <<: *owner
       POSTGRES_DB: ${POSTGRES_DB:-support}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"  # This computer only.
@@ -50,19 +56,34 @@ services:
       timeout: 3s
       retries: 10
 
-  # Brings the tables up to date and ends. If it fails, the bot doesn't start.
+  # Brings the tables and the bot's database user up to date and ends. If it fails, the
+  # bot doesn't start.
   migrate:
     <<: *bot
-    command: ["python", "-m", "alembic", "upgrade", "head"]
-    environment: *database
+    command: ["python", "-m", "scripts.migrate"]
+    environment:
+      <<: [*database, *owner, *bot-user]
     healthcheck: {disable: true}
     depends_on:
       db: {condition: service_healthy}
 
+  # Loads the documents, only on request:  docker compose run --rm ingest
+  ingest:
+    <<: *bot
+    profiles: [tools]
+    command: ["python", "-m", "scripts.ingest"]
+    environment:
+      <<: [*database, *owner]
+      GEMINI_API_KEY:
+      GEMINI_EMBEDDING_MODEL:
+    healthcheck: {disable: true}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
   app:
     <<: *bot
     environment:
-      <<: *database
+      <<: [*database, *bot-user]
       APP_ENV:
       LOG_LEVEL:
       GEMINI_API_KEY:

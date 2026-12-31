@@ -1,6 +1,10 @@
 # Runtime dependencies: what the application needs to run.
 # Pinned to exact versions for reproducible installs. Upgrade deliberately.
 # Each dependency is added in the milestone that introduces it.
+# After a change, write the lock files again. They hold every package, also the indirect
+# ones, with version and hash, and are what gets installed:
+#   python -m uv pip compile requirements.txt --universal --python-version 3.12 --generate-hashes -o requirements.lock
+#   python -m uv pip compile requirements-dev.txt -c requirements.lock --universal --python-version 3.12 --generate-hashes -o requirements-dev.lock
 
 python-dotenv==1.2.4   # Loads variables from .env into the process environment
 google-genai==3.12.0   # Official Google Gemini SDK (Interactions API, embeddings)
@@ -14,4 +18,5 @@ alembic==1.20.1              # Versioned schema migrations
 pgvector==0.5.1              # SQLAlchemy type and operators for vector columns
 httpx2==2.18.1               # Async HTTP client: calls the WhatsApp API (tests use it too)
 langgraph==1.3.6             # Workflow graph: state, nodes, conditional edges
+cryptography==51.0.1         # Encrypts the backups (scripts/backup.py)
 langsmith==0.18.3            # Comes with langgraph; imported only to switch its tracing off
